@@ -1,0 +1,143 @@
+"""Tkinter overlay: small always-on-top box + boss search popup."""
+from __future__ import annotations
+
+import tkinter as tk
+from typing import Callable
+
+from .bosses import search
+from .state import CounterState
+
+BG = "#111111"
+FG = "#e8d9a8"  # Elden-ish gold
+DIM = "#8a8a8a"
+FONT = "Segoe UI"
+
+
+class Overlay:
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        root.title("ER Death Counter")
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        root.attributes("-alpha", 0.85)
+        root.configure(bg=BG)
+        root.geometry("+20+20")
+
+        self.boss_label = tk.Label(root, bg=BG, fg=FG, font=(FONT, 13, "bold"), anchor="w")
+        self.count_label = tk.Label(root, bg=BG, fg="white", font=(FONT, 12), anchor="w")
+        self.status_label = tk.Label(root, bg=BG, fg=DIM, font=(FONT, 8), anchor="w")
+        for w in (self.boss_label, self.count_label, self.status_label):
+            w.pack(fill="x", padx=10)
+            w.bind("<ButtonPress-1>", self._drag_start)
+            w.bind("<B1-Motion>", self._drag_move)
+        self.boss_label.pack_configure(pady=(6, 0))
+        self.status_label.pack_configure(pady=(0, 6))
+        root.bind("<ButtonPress-1>", self._drag_start)
+        root.bind("<B1-Motion>", self._drag_move)
+
+        self._visible = True
+        self._popup: tk.Toplevel | None = None
+        self._drag = (0, 0)
+
+    # --- display -----------------------------------------------------------
+    def render(self, state: CounterState, status: str) -> None:
+        self.boss_label.config(text=state.boss or "No boss selected")
+        self.count_label.config(
+            text=f"Boss: {state.boss_deaths}   Session: {state.session}   Total: {state.total}"
+        )
+        self.status_label.config(text=status)
+
+    def toggle(self) -> None:
+        self._visible = not self._visible
+        if self._visible:
+            self.root.deiconify()
+            self.root.attributes("-topmost", True)
+        else:
+            self.root.withdraw()
+
+    def _drag_start(self, e: tk.Event) -> None:
+        self._drag = (e.x_root - self.root.winfo_x(), e.y_root - self.root.winfo_y())
+
+    def _drag_move(self, e: tk.Event) -> None:
+        self.root.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
+
+    # --- search popup ------------------------------------------------------
+    def open_search(self, bosses: list[str], on_pick: Callable[[str], None]) -> None:
+        if self._popup is not None and self._popup.winfo_exists():
+            self._popup.lift()
+            self._popup.focus_force()
+            return
+        pop = tk.Toplevel(self.root)
+        self._popup = pop
+        pop.title("Pick a boss")
+        pop.attributes("-topmost", True)
+        pop.configure(bg=BG)
+        x = self.root.winfo_x()
+        y = self.root.winfo_y() + self.root.winfo_height() + 8
+        pop.geometry(f"380x340+{x}+{y}")
+
+        tk.Label(pop, text="Type a boss name (Enter = pick, Esc = cancel)",
+                 bg=BG, fg=DIM, font=(FONT, 9)).pack(fill="x", padx=8, pady=(8, 2))
+        query = tk.StringVar()
+        entry = tk.Entry(pop, textvariable=query, font=(FONT, 12), bg="#222222", fg="white",
+                         insertbackground="white", relief="flat")
+        entry.pack(fill="x", padx=8, pady=4)
+        listbox = tk.Listbox(pop, font=(FONT, 11), bg="#1a1a1a", fg=FG, relief="flat",
+                             selectbackground="#5a4a20", activestyle="none", height=12)
+        listbox.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+
+        def refresh(*_: object) -> None:
+            listbox.delete(0, "end")
+            for name in search(query.get(), bosses):
+                listbox.insert("end", name)
+            if listbox.size():
+                listbox.selection_set(0)
+                listbox.activate(0)
+
+        def move(delta: int) -> str:
+            if not listbox.size():
+                return "break"
+            cur = listbox.curselection()
+            i = max(0, min(listbox.size() - 1, (cur[0] if cur else -1) + delta))
+            listbox.selection_clear(0, "end")
+            listbox.selection_set(i)
+            listbox.activate(i)
+            listbox.see(i)
+            return "break"
+
+        def close(*_: object) -> None:
+            self._popup = None
+            pop.destroy()
+
+        def pick(*_: object) -> None:
+            cur = listbox.curselection()
+            name = listbox.get(cur[0]) if cur else query.get().strip()
+            if name:  # no match -> typed text becomes a custom boss (Reforged)
+                on_pick(name)
+            close()
+
+        query.trace_add("write", refresh)
+        entry.bind("<Return>", pick)
+        entry.bind("<Escape>", close)
+        entry.bind("<Down>", lambda e: move(1))
+        entry.bind("<Up>", lambda e: move(-1))
+        listbox.bind("<Double-Button-1>", pick)
+        pop.protocol("WM_DELETE_WINDOW", close)
+        refresh()
+        pop.after(50, lambda: (pop.focus_force(), entry.focus_set()))
+
+
+if __name__ == "__main__":  # demo
+    from .bosses import load_bosses
+
+    root = tk.Tk()
+    ov = Overlay(root)
+    st = CounterState(boss="Malenia, Blade of Miquella", boss_deaths=47, session=12, total=389)
+    ov.render(st, "demo mode")
+
+    def picked(name: str) -> None:
+        st.set_boss(name)
+        ov.render(st, f"picked {name}")
+
+    root.after(500, lambda: ov.open_search(load_bosses(), picked))
+    root.mainloop()
