@@ -30,6 +30,7 @@ class Overlay:
             w.pack(fill="x", padx=10)
             w.bind("<ButtonPress-1>", self._drag_start)
             w.bind("<B1-Motion>", self._drag_move)
+            w.bind("<Button-3>", lambda e: root.destroy())  # right-click = close
         self.boss_label.pack_configure(pady=(6, 0))
         self.status_label.pack_configure(pady=(0, 6))
         root.bind("<ButtonPress-1>", self._drag_start)
