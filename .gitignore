@@ -5,3 +5,4 @@ __pycache__/
 state.json
 history.txt
 play.bat
+history/

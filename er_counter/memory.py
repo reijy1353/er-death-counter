@@ -21,6 +21,16 @@ BIG_JUMP = 3  # more than this many deaths at once = switched character/save
 UNSUPPORTED_RETRY_SECONDS = 60.0
 
 
+PLAYER_GAME_DATA_OFFSET = 0x8  # [GameDataMan + 0x8] = PlayerGameData
+NAME_OFFSET = 0x9C  # character name, UTF-16, up to 16 chars (verified in game)
+
+
+def decode_name(raw: bytes) -> str | None:
+    """UTF-16 name bytes -> text up to the first null; None if empty."""
+    name = raw.decode("utf-16-le", errors="ignore").split("\x00")[0].strip()
+    return name or None
+
+
 def eac_running() -> bool:
     for p in psutil.process_iter(["name"]):
         name = (p.info.get("name") or "").lower()
@@ -132,6 +142,19 @@ class DeathReader:
             except Exception:
                 self.detach()
         return value
+
+    def read_name(self) -> str | None:
+        """Loaded character's name, or None (title screen / not attached)."""
+        if self._pm is None or self._slot is None:
+            return None
+        try:
+            gdm = self._pm.read_ulonglong(self._slot)
+            pgd = self._pm.read_ulonglong(gdm + PLAYER_GAME_DATA_OFFSET) if gdm else 0
+            if not pgd:
+                return None
+            return decode_name(self._pm.read_bytes(pgd + NAME_OFFSET, 32))
+        except Exception:
+            return None
 
     def detach(self) -> None:
         if self._pm is not None:

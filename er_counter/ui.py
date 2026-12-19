@@ -178,6 +178,65 @@ class Overlay:
         pop.after(50, grab_focus)
 
 
+    # --- "new or renamed character?" popup ---------------------------------
+    def ask_character(self, name: str, existing: list[str], guess: str | None,
+                      on_answer: Callable[[str | None], None]) -> None:
+        """on_answer(None) = brand new character, on_answer(old_name) = renamed from old_name."""
+        previous = _foreground_window()
+        pop = tk.Toplevel(self.root)
+        pop.title("New character")
+        pop.attributes("-topmost", True)
+        pop.configure(bg=BG)
+        x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - 380 - 10)
+        y = self.root.winfo_y() + self.root.winfo_height() + 8
+        pop.geometry(f"380x260+{x}+{y}")
+
+        tk.Label(pop, text=f'New character: "{name}"', bg=BG, fg=FG,
+                 font=(FONT, 12, "bold")).pack(fill="x", padx=8, pady=(8, 0))
+        tk.Label(pop, text="Arrows + Enter to choose", bg=BG, fg=DIM,
+                 font=(FONT, 9)).pack(fill="x", padx=8)
+        listbox = tk.Listbox(pop, font=(FONT, 11), bg="#1a1a1a", fg=FG, relief="flat",
+                             selectbackground="#5a4a20", activestyle="none")
+        listbox.pack(fill="both", expand=True, padx=8, pady=8)
+        choices: list[str | None] = [None] + existing
+        listbox.insert("end", "New character (start at 0)")
+        for old in existing:
+            hint = "   (same death count)" if old == guess else ""
+            listbox.insert("end", f"Renamed from: {old}{hint}")
+        start = choices.index(guess) if guess in choices else 0
+        listbox.selection_set(start)
+        listbox.activate(start)
+
+        answered = False
+
+        def answer(choice: str | None) -> None:
+            nonlocal answered
+            if answered:
+                return
+            answered = True
+            pop.destroy()
+            _give_focus_back(previous)
+            on_answer(choice)
+
+        def confirm(*_: object) -> None:
+            cur = listbox.curselection()
+            answer(choices[cur[0]] if cur else None)
+
+        listbox.bind("<Return>", confirm)
+        listbox.bind("<Double-Button-1>", confirm)
+        listbox.bind("<Escape>", lambda e: answer(None))
+        pop.protocol("WM_DELETE_WINDOW", lambda: answer(None))
+
+        def grab_focus() -> None:
+            if pop.winfo_exists():
+                pop.update_idletasks()
+                _steal_focus(int(pop.wm_frame(), 16))
+                pop.focus_force()
+                listbox.focus_set()
+
+        pop.after(50, grab_focus)
+
+
 if __name__ == "__main__":  # demo
     from .bosses import load_bosses
 
