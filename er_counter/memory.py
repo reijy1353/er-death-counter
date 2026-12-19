@@ -6,6 +6,7 @@ GameDataMan is found with a byte-pattern scan; if that fails, known static offse
 from __future__ import annotations
 
 import re
+import time
 
 import psutil
 
@@ -17,6 +18,7 @@ GAMEDATAMAN_AOB = "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 05 48 8B 40 58 C3 C3"
 FALLBACK_RVAS = (0x3D5DF38, 0x3D5DF58)  # from ERTools, differ by game patch
 MAX_SANE_DEATHS = 100_000
 BIG_JUMP = 3  # more than this many deaths at once = switched character/save
+UNSUPPORTED_RETRY_SECONDS = 60.0
 
 
 def eac_running() -> bool:
@@ -59,23 +61,30 @@ class DeathReader:
     def __init__(self) -> None:
         self._pm = None
         self._slot: int | None = None  # address holding the GameDataMan pointer
+        self._retry_after = 0.0
+        self.unsupported = False  # True when the death counter couldn't be located
 
     def try_attach(self) -> bool:
         if self._pm is not None and self._slot is not None:
             return True
+        now = time.monotonic()
+        if now < self._retry_after:
+            return False  # backing off after a failed scan: don't rescan ~100 MB every 5 s
         self.detach()
         try:
             import pymem
             import pymem.process
 
-            pm = pymem.Pymem(GAME_EXE)
-            mod = pymem.process.module_from_name(pm.process_handle, GAME_EXE)
-            base, size = mod.lpBaseOfDll, mod.SizeOfImage
-            self._pm = pm
-            self._slot = self._find_slot(base, size)
-            if self._slot is None:
+            self._pm = pymem.Pymem(GAME_EXE)  # stored at once so detach() always closes it
+            mod = pymem.process.module_from_name(self._pm.process_handle, GAME_EXE)
+            slot = self._find_slot(mod.lpBaseOfDll, mod.SizeOfImage)
+            if slot is None:
+                self.unsupported = True
+                self._retry_after = now + UNSUPPORTED_RETRY_SECONDS
                 self.detach()
                 return False
+            self._slot = slot
+            self.unsupported = False
             return True
         except Exception:
             self.detach()
@@ -92,11 +101,9 @@ class DeathReader:
                 data = b""
             off = find_pattern(data, GAMEDATAMAN_AOB) if data else -1
             if off >= 0:
-                instr = base + pos + off
+                # Pattern found: trust it even if the pointer is still null (title screen).
                 disp = int.from_bytes(data[off + 3 : off + 7], "little", signed=True)
-                slot = instr + 7 + disp
-                if self._value_at(slot) is not None:
-                    return slot
+                return base + pos + off + 7 + disp
             pos += chunk
         for rva in FALLBACK_RVAS:
             if self._value_at(base + rva) is not None:

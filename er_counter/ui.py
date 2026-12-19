@@ -7,6 +7,38 @@ from typing import Callable
 from .bosses import search
 from .state import CounterState
 
+def _foreground_window() -> int:
+    import ctypes
+
+    return ctypes.windll.user32.GetForegroundWindow()
+
+
+def _steal_focus(hwnd: int) -> None:
+    """Bring hwnd to the front even when another app (the game) has focus.
+    Windows blocks plain SetForegroundWindow from background apps, so we briefly
+    attach to the foreground window's input thread first."""
+    import ctypes
+
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    fg = user32.GetForegroundWindow()
+    fg_thread = user32.GetWindowThreadProcessId(fg, None)
+    me = kernel32.GetCurrentThreadId()
+    attached = fg_thread and fg_thread != me and user32.AttachThreadInput(me, fg_thread, True)
+    try:
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if attached:
+            user32.AttachThreadInput(me, fg_thread, False)
+
+
+def _give_focus_back(hwnd: int) -> None:
+    import ctypes
+
+    if hwnd:
+        ctypes.windll.user32.SetForegroundWindow(hwnd)
+
+
 BG = "#111111"
 FG = "#e8d9a8"  # Elden-ish gold
 DIM = "#8a8a8a"
@@ -68,6 +100,7 @@ class Overlay:
             self._popup.lift()
             self._popup.focus_force()
             return
+        previous = _foreground_window()  # the game: give focus back when done
         pop = tk.Toplevel(self.root)
         self._popup = pop
         pop.title("Pick a boss")
@@ -109,6 +142,7 @@ class Overlay:
         def close(*_: object) -> None:
             self._popup = None
             pop.destroy()
+            _give_focus_back(previous)
 
         def pick(*_: object) -> None:
             cur = listbox.curselection()
@@ -125,7 +159,14 @@ class Overlay:
         listbox.bind("<Double-Button-1>", pick)
         pop.protocol("WM_DELETE_WINDOW", close)
         refresh()
-        pop.after(50, lambda: (pop.focus_force(), entry.focus_set()))
+        def grab_focus() -> None:
+            if pop.winfo_exists():
+                pop.update_idletasks()
+                _steal_focus(int(pop.wm_frame(), 16))
+                pop.focus_force()
+                entry.focus_set()
+
+        pop.after(50, grab_focus)
 
 
 if __name__ == "__main__":  # demo
