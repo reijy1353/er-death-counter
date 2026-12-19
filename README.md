@@ -36,3 +36,7 @@ To close it: right-click the box.
 - Names you type that aren't in the list (mod bosses) are remembered and show up in search.
 - The game reports 0 deaths on loading screens, so on a brand new character the very first death
   isn't auto-counted. Press F9 once.
+
+## Credits
+
+Font: [Cinzel](https://github.com/NDISCOVER/Cinzel) by The Cinzel Project Authors, SIL Open Font License 1.1 (`er_counter/fonts/OFL.txt`).

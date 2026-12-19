@@ -5,6 +5,7 @@ import tkinter as tk
 from typing import Callable
 
 from .bosses import search
+from .fonts import ui_font
 from .state import CounterState
 
 def _foreground_window() -> int:
@@ -39,44 +40,59 @@ def _give_focus_back(hwnd: int) -> None:
         ctypes.windll.user32.SetForegroundWindow(hwnd)
 
 
-BG = "#111111"
-FG = "#e8d9a8"  # Elden-ish gold
-DIM = "#8a8a8a"
-FONT = "Segoe UI"
+# Elden Ring menu palette
+BG = "#0d0c0a"  # near-black
+FG = "#c8b27a"  # pale menu gold
+TEXT = "#e9e0c9"  # parchment beige
+DIM = "#857d6c"  # faded
+SELECT = "#4a3f22"  # dark gold highlight
 
 
 class Overlay:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
+        self.font = ui_font()  # Cinzel (bundled) or Segoe UI if it can't load
         root.title("ER Death Counter")
         root.overrideredirect(True)
         root.attributes("-topmost", True)
-        root.attributes("-alpha", 0.85)
-        root.configure(bg=BG)
+        root.attributes("-alpha", 0.88)
+        root.configure(bg=FG)  # 1px gold showing around the inner frame = border
         self._dragged = False  # until the user drags it, keep the box in the top-right corner
 
-        self.boss_label = tk.Label(root, bg=BG, fg=FG, font=(FONT, 13, "bold"), anchor="w")
-        self.count_label = tk.Label(root, bg=BG, fg="white", font=(FONT, 12), anchor="w")
-        self.status_label = tk.Label(root, bg=BG, fg=DIM, font=(FONT, 8), anchor="w")
-        for w in (self.boss_label, self.count_label, self.status_label):
-            w.pack(fill="x", padx=10)
+        inner = tk.Frame(root, bg=BG)
+        inner.pack(fill="both", expand=True, padx=1, pady=1)
+        self.boss_label = tk.Label(inner, bg=BG, fg=FG, font=(self.font, 14, "bold"))
+        self.divider = tk.Canvas(inner, bg=BG, height=12, highlightthickness=0, width=260)
+        self.count_label = tk.Label(inner, bg=BG, fg=TEXT, font=(self.font, 12))
+        self.status_label = tk.Label(inner, bg=BG, fg=DIM, font=(self.font, 9))
+        self.boss_label.pack(fill="x", padx=18, pady=(8, 0))
+        self.divider.pack(fill="x", padx=18, pady=2)
+        self.count_label.pack(fill="x", padx=18)
+        self.status_label.pack(fill="x", padx=18, pady=(2, 8))
+        self.divider.bind("<Configure>", lambda e: self._draw_divider())
+        for w in (root, inner, self.boss_label, self.divider, self.count_label, self.status_label):
             w.bind("<ButtonPress-1>", self._drag_start)
             w.bind("<B1-Motion>", self._drag_move)
             w.bind("<Button-3>", lambda e: root.destroy())  # right-click = close
-        self.boss_label.pack_configure(pady=(6, 0))
-        self.status_label.pack_configure(pady=(0, 6))
-        root.bind("<ButtonPress-1>", self._drag_start)
-        root.bind("<B1-Motion>", self._drag_move)
 
         self._visible = True
         self._popup: tk.Toplevel | None = None
         self._drag = (0, 0)
 
     # --- display -----------------------------------------------------------
+    def _draw_divider(self) -> None:
+        """Thin gold line with a small diamond in the middle, like Elden Ring menus."""
+        c = self.divider
+        c.delete("all")
+        w, mid = c.winfo_width(), c.winfo_width() // 2
+        c.create_line(0, 6, mid - 9, 6, fill=FG)
+        c.create_line(mid + 9, 6, w, 6, fill=FG)
+        c.create_polygon(mid, 1, mid + 5, 6, mid, 11, mid - 5, 6, fill=FG, outline=FG)
+
     def render(self, state: CounterState, status: str) -> None:
         self.boss_label.config(text=state.boss or "No boss selected")
         self.count_label.config(
-            text=f"Boss: {state.boss_deaths}   Session: {state.session}   Total: {state.total}"
+            text=f"Boss {state.boss_deaths}  ·  Session {state.session}  ·  Total {state.total}"
         )
         self.status_label.config(text=status)
         if not self._dragged:
@@ -86,6 +102,12 @@ class Overlay:
         self.root.update_idletasks()
         x = self.root.winfo_screenwidth() - self.root.winfo_reqwidth() - margin
         self.root.geometry(f"+{x}+{margin}")
+
+    def _popup_xy(self, width: int = 380) -> tuple[int, int]:
+        """Just below the box, kept on screen when the box sits at the right edge."""
+        self.root.update_idletasks()  # real size, or the popup lands on top of the box
+        x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - width - 10)
+        return x, self.root.winfo_y() + self.root.winfo_height() + 8
 
     def toggle(self) -> None:
         self._visible = not self._visible
@@ -114,19 +136,17 @@ class Overlay:
         pop.title("Pick a boss")
         pop.attributes("-topmost", True)
         pop.configure(bg=BG)
-        # keep the 380px popup on screen when the box sits at the right edge
-        x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - 380 - 10)
-        y = self.root.winfo_y() + self.root.winfo_height() + 8
+        x, y = self._popup_xy()
         pop.geometry(f"380x340+{x}+{y}")
 
         tk.Label(pop, text="Type a boss name (Enter = pick, Esc = cancel)",
-                 bg=BG, fg=DIM, font=(FONT, 9)).pack(fill="x", padx=8, pady=(8, 2))
+                 bg=BG, fg=DIM, font=(self.font, 9)).pack(fill="x", padx=8, pady=(8, 2))
         query = tk.StringVar()
-        entry = tk.Entry(pop, textvariable=query, font=(FONT, 12), bg="#222222", fg="white",
-                         insertbackground="white", relief="flat")
+        entry = tk.Entry(pop, textvariable=query, font=(self.font, 12), bg="#222222", fg=TEXT,
+                         insertbackground=FG, relief="flat")
         entry.pack(fill="x", padx=8, pady=4)
-        listbox = tk.Listbox(pop, font=(FONT, 11), bg="#1a1a1a", fg=FG, relief="flat",
-                             selectbackground="#5a4a20", activestyle="none", height=12)
+        listbox = tk.Listbox(pop, font=(self.font, 11), bg="#1a1a1a", fg=FG, relief="flat",
+                             selectbackground=SELECT, activestyle="none", height=12)
         listbox.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
         def refresh(*_: object) -> None:
@@ -187,16 +207,15 @@ class Overlay:
         pop.title("New character")
         pop.attributes("-topmost", True)
         pop.configure(bg=BG)
-        x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - 380 - 10)
-        y = self.root.winfo_y() + self.root.winfo_height() + 8
+        x, y = self._popup_xy()
         pop.geometry(f"380x260+{x}+{y}")
 
         tk.Label(pop, text=f'New character: "{name}"', bg=BG, fg=FG,
-                 font=(FONT, 12, "bold")).pack(fill="x", padx=8, pady=(8, 0))
+                 font=(self.font, 12, "bold")).pack(fill="x", padx=8, pady=(8, 0))
         tk.Label(pop, text="Arrows + Enter to choose", bg=BG, fg=DIM,
-                 font=(FONT, 9)).pack(fill="x", padx=8)
-        listbox = tk.Listbox(pop, font=(FONT, 11), bg="#1a1a1a", fg=FG, relief="flat",
-                             selectbackground="#5a4a20", activestyle="none")
+                 font=(self.font, 9)).pack(fill="x", padx=8)
+        listbox = tk.Listbox(pop, font=(self.font, 11), bg="#1a1a1a", fg=FG, relief="flat",
+                             selectbackground=SELECT, activestyle="none")
         listbox.pack(fill="both", expand=True, padx=8, pady=8)
         choices: list[str | None] = [None] + existing
         listbox.insert("end", "New character (start at 0)")
