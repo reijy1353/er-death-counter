@@ -1,7 +1,7 @@
 # ER Death Counter — Design (2026-12-19)
 
 ## Why
-User plays Elden Ring Reforged offline (Seamless Co-op, EAC off) with a friend, borderless windowed.
+For playing Elden Ring (e.g. Reforged) offline with EAC off, in borderless windowed mode.
 Wants a simple counter: per-boss deaths with boss names, plus session and total deaths. Existing tools
 were too big (Tarnished's Chronicle) or need building in C++ (erri120's mod).
 
@@ -32,4 +32,4 @@ Picked 1 for speed and simplicity; Rust/hudhook rewrite later as a "lock in" pro
 ## Builder's calls
 - Python + tkinter (stdlib) for UI, `pymem` for memory, `keyboard` for global hotkeys.
 - Death count found via AOB/pointer scan like DSDeaths / ERTools (GameDataMan -> death count).
-- Folder: C:\Users\bjovm\claudy\er-death-counter; data files next to the script.
+- Data files (state.json, history.txt) live next to the script, in the project folder.
