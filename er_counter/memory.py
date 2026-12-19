@@ -1,0 +1,143 @@
+"""Read Elden Ring's death counter from game memory (offline / EAC off only).
+
+Death count = u32 at [[eldenring.exe + GameDataMan] + 0x94] (same chain as DSDeaths / ERTools).
+GameDataMan is found with a byte-pattern scan; if that fails, known static offsets are tried.
+"""
+from __future__ import annotations
+
+import re
+
+import psutil
+
+GAME_EXE = "eldenring.exe"
+EAC_PROCESSES = {"start_protected_game.exe", "easyanticheat.exe", "easyanticheat_eos.exe"}
+DEATHS_OFFSET = 0x94
+# mov rax, [rip+disp32]; test rax, rax; je +5; mov rax, [rax+58]; ret; ret
+GAMEDATAMAN_AOB = "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 05 48 8B 40 58 C3 C3"
+FALLBACK_RVAS = (0x3D5DF38, 0x3D5DF58)  # from ERTools, differ by game patch
+MAX_SANE_DEATHS = 100_000
+BIG_JUMP = 3  # more than this many deaths at once = switched character/save
+
+
+def eac_running() -> bool:
+    for p in psutil.process_iter(["name"]):
+        name = (p.info.get("name") or "").lower()
+        if name in EAC_PROCESSES:
+            return True
+    return False
+
+
+def find_pattern(data: bytes, pattern: str) -> int:
+    """Offset of the first match of an IDA-style pattern ("48 8B ?? ..."), or -1."""
+    regex = b"".join(
+        b"." if tok == "??" else re.escape(bytes([int(tok, 16)])) for tok in pattern.split()
+    )
+    m = re.search(regex, data, re.DOTALL)
+    return m.start() if m else -1
+
+
+class DeathWatcher:
+    """Turns raw death-count readings into "deaths to add"."""
+
+    def __init__(self) -> None:
+        self._last: int | None = None
+
+    def feed(self, value: int | None) -> int:
+        if value is None:
+            self._last = None
+            return 0
+        last, self._last = self._last, value
+        if last is None:
+            return 0
+        diff = value - last
+        return diff if 0 < diff <= BIG_JUMP else 0
+
+
+class DeathReader:
+    """Attaches to eldenring.exe and reads the death count. Never raises."""
+
+    def __init__(self) -> None:
+        self._pm = None
+        self._slot: int | None = None  # address holding the GameDataMan pointer
+
+    def try_attach(self) -> bool:
+        if self._pm is not None and self._slot is not None:
+            return True
+        self.detach()
+        try:
+            import pymem
+            import pymem.process
+
+            pm = pymem.Pymem(GAME_EXE)
+            mod = pymem.process.module_from_name(pm.process_handle, GAME_EXE)
+            base, size = mod.lpBaseOfDll, mod.SizeOfImage
+            self._pm = pm
+            self._slot = self._find_slot(base, size)
+            if self._slot is None:
+                self.detach()
+                return False
+            return True
+        except Exception:
+            self.detach()
+            return False
+
+    def _find_slot(self, base: int, size: int) -> int | None:
+        chunk, overlap = 16 * 1024 * 1024, 64
+        pos = 0
+        while pos < size:
+            n = min(chunk + overlap, size - pos)
+            try:
+                data = self._pm.read_bytes(base + pos, n)
+            except Exception:
+                data = b""
+            off = find_pattern(data, GAMEDATAMAN_AOB) if data else -1
+            if off >= 0:
+                instr = base + pos + off
+                disp = int.from_bytes(data[off + 3 : off + 7], "little", signed=True)
+                slot = instr + 7 + disp
+                if self._value_at(slot) is not None:
+                    return slot
+            pos += chunk
+        for rva in FALLBACK_RVAS:
+            if self._value_at(base + rva) is not None:
+                return base + rva
+        return None
+
+    def _value_at(self, slot: int) -> int | None:
+        try:
+            ptr = self._pm.read_ulonglong(slot)
+            if not ptr:
+                return None
+            value = self._pm.read_uint(ptr + DEATHS_OFFSET)
+            return value if value <= MAX_SANE_DEATHS else None
+        except Exception:
+            return None
+
+    def read(self) -> int | None:
+        if self._pm is None or self._slot is None:
+            return None
+        value = self._value_at(self._slot)
+        if value is None:
+            # Game closed or back at the title screen: if the process is gone, drop it.
+            try:
+                self._pm.read_ulonglong(self._slot)
+            except Exception:
+                self.detach()
+        return value
+
+    def detach(self) -> None:
+        if self._pm is not None:
+            try:
+                self._pm.close_process()
+            except Exception:
+                pass
+        self._pm = None
+        self._slot = None
+
+
+if __name__ == "__main__":
+    if eac_running():
+        print("EAC is running - not touching game memory.")
+    else:
+        r = DeathReader()
+        print("attached:", r.try_attach(), "deaths:", r.read())
