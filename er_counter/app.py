@@ -47,6 +47,14 @@ def single_instance(name: str = MUTEX_NAME):
         return None
     return handle
 
+def reading_to_send(name: str | None, deaths: int, last: tuple | None) -> tuple | None:
+    """(name, deaths) if it changed and a character is loaded. 0 deaths still counts:
+    a brand new character has 0 deaths and must still be noticed."""
+    if not name or (name, deaths) == last:
+        return None
+    return (name, deaths)
+
+
 POLL_SECONDS = 0.5
 RETRY_SECONDS = 5.0
 
@@ -81,10 +89,10 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) 
             value = reader.read()
             if value is not None:
                 set_status(STATUS_READING)
-                name = reader.read_name()
-                if name and value and (name, value) != last_reading[0]:
-                    last_reading[0] = (name, value)
-                    events.put(("reading", (name, value)))  # before deaths: right character
+                send = reading_to_send(reader.read_name(), value, last_reading[0])
+                if send:
+                    last_reading[0] = send
+                    events.put(("reading", send))  # before deaths: right character
             n = watcher.feed(value)
             if n:
                 events.put(("deaths", n))
@@ -130,7 +138,8 @@ def main() -> None:
         if renamed_from:
             store.rename(renamed_from, name)
         store.switch(name)
-        store.state.game_deaths = pending["game_deaths"]
+        if pending["game_deaths"]:
+            store.state.game_deaths = pending["game_deaths"]
         n, pending["name"], pending["deaths"] = pending["deaths"], None, 0
         if n:
             store.state.add_deaths(n)
@@ -148,7 +157,8 @@ def main() -> None:
                 render()
                 return
             store.switch(name)
-        store.state.game_deaths = game_deaths
+        if game_deaths:  # 0 can be a loading screen: don't overwrite the real count
+            store.state.game_deaths = game_deaths
         changed()
 
     def pick(name: str) -> None:

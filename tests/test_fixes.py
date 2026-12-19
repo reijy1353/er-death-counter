@@ -111,6 +111,20 @@ def test_run_safely_returns_none_on_success():
     assert run_safely(lambda: None) is None
 
 
+# --- new character with 0 deaths must still be noticed ----------------------
+def test_reading_sent_for_new_character_with_zero_deaths():
+    from er_counter.app import reading_to_send
+
+    assert reading_to_send("bagdan", 0, ("gleb", 5)) == ("bagdan", 0)
+
+
+def test_reading_not_sent_twice_or_without_name():
+    from er_counter.app import reading_to_send
+
+    assert reading_to_send("gleb", 5, ("gleb", 5)) is None
+    assert reading_to_send(None, 5, None) is None
+
+
 # --- Important #5: only one copy may run ---------------------------------------
 def test_single_instance_second_acquire_fails():
     first = single_instance("Local\\er_death_counter_test")
