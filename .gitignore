@@ -1,0 +1,6 @@
+.venv/
+.superpowers/
+__pycache__/
+.pytest_cache/
+state.json
+history.txt
