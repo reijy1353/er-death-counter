@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 state.json
 history.txt
+play.bat
