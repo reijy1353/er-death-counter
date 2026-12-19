@@ -45,7 +45,8 @@ class DeathWatcher:
         self._last: int | None = None
 
     def feed(self, value: int | None) -> int:
-        if value is None:
+        # The game reports 0 on the title screen / while (re)joining, so 0 = "not loaded".
+        if value is None or value == 0:
             self._last = None
             return 0
         last, self._last = self._last, value
