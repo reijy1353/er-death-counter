@@ -10,6 +10,7 @@ from pathlib import Path
 import keyboard
 
 from .bosses import load_bosses
+from .history import record_kill
 from .memory import DeathReader, DeathWatcher, eac_running
 from .state import CounterState
 from .ui import Overlay
@@ -130,10 +131,9 @@ def main() -> None:
             state.add_deaths(-1)
             changed()
         elif kind == "boss_dead":
-            line = state.boss_dead()
-            if line:
-                with HISTORY_FILE.open("a", encoding="utf-8") as f:
-                    f.write(line + "\n")
+            kill = state.boss_dead()
+            if kill:
+                record_kill(HISTORY_FILE, *kill)
                 changed()
         elif kind == "search":
             overlay.open_search(state.custom_bosses + bosses, pick)

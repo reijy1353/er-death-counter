@@ -19,7 +19,7 @@ python -m venv .venv
 | Key | Does |
 |-----|------|
 | F7  | Search / pick a boss (type, arrows, Enter; Esc cancels). No match = your typed name is used |
-| F8  | BOSS DEAD: writes `Boss name: deaths` to `history.txt` |
+| F8  | BOSS DEAD: writes `Boss name: deaths` to `history.txt` (later kills: `Boss name (NG+1): deaths`) |
 | F9  | +1 death (manual) |
 | F10 | -1 death (fix a mistake) |
 | F11 | Hide / show the box |

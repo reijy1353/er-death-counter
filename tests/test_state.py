@@ -25,7 +25,7 @@ def test_boss_dead_returns_line_and_clears():
     s = CounterState(total=100, session=50)
     s.set_boss("Malenia, Blade of Miquella")
     s.boss_deaths = 47
-    assert s.boss_dead() == "Malenia, Blade of Miquella: 47"
+    assert s.boss_dead() == ("Malenia, Blade of Miquella", 47)
     assert s.boss is None and s.boss_deaths == 0
     assert (s.session, s.total) == (50, 100)
 
@@ -68,7 +68,7 @@ def test_boss_dead_resets_only_that_boss():
     s.add_deaths(12)
     s.set_boss("Malenia")
     s.add_deaths(3)
-    assert s.boss_dead() == "Malenia: 3"
+    assert s.boss_dead() == ("Malenia", 3)
     s.set_boss("Malenia")
     assert s.boss_deaths == 0  # beaten -> fresh count next time (NG+)
     s.set_boss("Radahn")

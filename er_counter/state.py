@@ -33,15 +33,15 @@ class CounterState:
         self.boss = name
         self.boss_deaths = self.boss_counts.get(name, 0)
 
-    def boss_dead(self) -> str | None:
-        """Finish the current boss. Returns the history line, or None if no boss."""
+    def boss_dead(self) -> tuple[str, int] | None:
+        """Finish the current boss. Returns (boss, deaths), or None if no boss."""
         if self.boss is None:
             return None
-        line = f"{self.boss}: {self.boss_deaths}"
+        result = (self.boss, self.boss_deaths)
         self.boss_counts.pop(self.boss, None)
         self.boss = None
         self.boss_deaths = 0
-        return line
+        return result
 
     def add_custom_boss(self, name: str) -> None:
         if name not in self.custom_bosses:
