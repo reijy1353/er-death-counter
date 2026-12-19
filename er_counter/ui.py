@@ -53,7 +53,7 @@ class Overlay:
         root.attributes("-topmost", True)
         root.attributes("-alpha", 0.85)
         root.configure(bg=BG)
-        root.geometry("+20+20")
+        self._dragged = False  # until the user drags it, keep the box in the top-right corner
 
         self.boss_label = tk.Label(root, bg=BG, fg=FG, font=(FONT, 13, "bold"), anchor="w")
         self.count_label = tk.Label(root, bg=BG, fg="white", font=(FONT, 12), anchor="w")
@@ -79,6 +79,13 @@ class Overlay:
             text=f"Boss: {state.boss_deaths}   Session: {state.session}   Total: {state.total}"
         )
         self.status_label.config(text=status)
+        if not self._dragged:
+            self._snap_top_right()
+
+    def _snap_top_right(self, margin: int = 20) -> None:
+        self.root.update_idletasks()
+        x = self.root.winfo_screenwidth() - self.root.winfo_reqwidth() - margin
+        self.root.geometry(f"+{x}+{margin}")
 
     def toggle(self) -> None:
         self._visible = not self._visible
@@ -92,6 +99,7 @@ class Overlay:
         self._drag = (e.x_root - self.root.winfo_x(), e.y_root - self.root.winfo_y())
 
     def _drag_move(self, e: tk.Event) -> None:
+        self._dragged = True
         self.root.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
 
     # --- search popup ------------------------------------------------------
@@ -106,7 +114,8 @@ class Overlay:
         pop.title("Pick a boss")
         pop.attributes("-topmost", True)
         pop.configure(bg=BG)
-        x = self.root.winfo_x()
+        # keep the 380px popup on screen when the box sits at the right edge
+        x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - 380 - 10)
         y = self.root.winfo_y() + self.root.winfo_height() + 8
         pop.geometry(f"380x340+{x}+{y}")
 
