@@ -50,6 +50,64 @@ def test_set_new_boss_resets_count():
     assert s.boss == "Radahn" and s.boss_deaths == 0
 
 
+def test_switch_back_resumes_boss_count():
+    s = CounterState()
+    s.set_boss("Malenia")
+    s.add_deaths(47)
+    s.set_boss("Radahn")
+    s.add_deaths(12)
+    s.set_boss("Malenia")
+    assert s.boss_deaths == 47
+    s.set_boss("Radahn")
+    assert s.boss_deaths == 12
+
+
+def test_boss_dead_resets_only_that_boss():
+    s = CounterState()
+    s.set_boss("Radahn")
+    s.add_deaths(12)
+    s.set_boss("Malenia")
+    s.add_deaths(3)
+    assert s.boss_dead() == "Malenia: 3"
+    s.set_boss("Malenia")
+    assert s.boss_deaths == 0  # beaten -> fresh count next time (NG+)
+    s.set_boss("Radahn")
+    assert s.boss_deaths == 12
+
+
+def test_custom_boss_remembered_once():
+    s = CounterState()
+    s.add_custom_boss("Reforged Mega Boss")
+    s.add_custom_boss("Reforged Mega Boss")
+    assert s.custom_bosses == ["Reforged Mega Boss"]
+
+
+def test_roundtrip_keeps_boss_counts_and_custom(tmp_path):
+    p = tmp_path / "state.json"
+    s = CounterState()
+    s.set_boss("Radahn")
+    s.add_deaths(12)
+    s.set_boss("Malenia")
+    s.add_deaths(2)
+    s.add_custom_boss("Reforged Mega Boss")
+    s.save(p)
+    loaded = CounterState.load(p)
+    assert loaded.boss == "Malenia" and loaded.boss_deaths == 2
+    assert loaded.custom_bosses == ["Reforged Mega Boss"]
+    loaded.set_boss("Radahn")
+    assert loaded.boss_deaths == 12
+
+
+def test_load_old_format_still_works(tmp_path):
+    p = tmp_path / "state.json"
+    p.write_text('{"boss": "Tree Sentinel", "boss_deaths": 5, "total": 7}', encoding="utf-8")
+    s = CounterState.load(p)
+    assert (s.boss, s.boss_deaths, s.total) == ("Tree Sentinel", 5, 7)
+    s.set_boss("Margit, the Fell Omen")
+    s.set_boss("Tree Sentinel")
+    assert s.boss_deaths == 5
+
+
 def test_save_load_roundtrip_resets_session(tmp_path):
     p = tmp_path / "state.json"
     s = CounterState()

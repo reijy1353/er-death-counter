@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -13,30 +13,51 @@ class CounterState:
     boss_deaths: int = 0
     session: int = 0
     total: int = 0
+    boss_counts: dict[str, int] = field(default_factory=dict)  # every boss remembers its count
+    custom_bosses: list[str] = field(default_factory=list)  # names typed in (mod bosses)
 
     def add_deaths(self, n: int) -> None:
         """Add n deaths (n can be negative to undo); counters never go below 0."""
         if self.boss is not None:
             self.boss_deaths = max(0, self.boss_deaths + n)
+            self.boss_counts[self.boss] = self.boss_deaths
         self.session = max(0, self.session + n)
         self.total = max(0, self.total + n)
 
     def set_boss(self, name: str) -> None:
-        if name != self.boss:
-            self.boss = name
-            self.boss_deaths = 0
+        """Switch boss; the old boss keeps its count, the new one resumes its own."""
+        if name == self.boss:
+            return
+        if self.boss is not None:
+            self.boss_counts[self.boss] = self.boss_deaths
+        self.boss = name
+        self.boss_deaths = self.boss_counts.get(name, 0)
 
     def boss_dead(self) -> str | None:
         """Finish the current boss. Returns the history line, or None if no boss."""
         if self.boss is None:
             return None
         line = f"{self.boss}: {self.boss_deaths}"
+        self.boss_counts.pop(self.boss, None)
         self.boss = None
         self.boss_deaths = 0
         return line
 
+    def add_custom_boss(self, name: str) -> None:
+        if name not in self.custom_bosses:
+            self.custom_bosses.append(name)
+
     def to_dict(self) -> dict:
-        return {"boss": self.boss, "boss_deaths": self.boss_deaths, "total": self.total}
+        counts = dict(self.boss_counts)
+        if self.boss is not None:
+            counts[self.boss] = self.boss_deaths
+        return {
+            "boss": self.boss,
+            "boss_deaths": self.boss_deaths,
+            "total": self.total,
+            "boss_counts": counts,
+            "custom_bosses": self.custom_bosses,
+        }
 
     @classmethod
     def load(cls, path: Path) -> "CounterState":
@@ -44,13 +65,20 @@ class CounterState:
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
             boss = data.get("boss")
-            return cls(
-                boss=boss if isinstance(boss, str) else None,
-                boss_deaths=max(0, int(data.get("boss_deaths", 0))),
-                session=0,
-                total=max(0, int(data.get("total", 0))),
-            )
-        except (OSError, ValueError, TypeError, AttributeError):
+            boss = boss if isinstance(boss, str) else None
+            counts = {
+                str(k): max(0, int(v)) for k, v in (data.get("boss_counts") or {}).items()
+            }
+            custom = [str(n) for n in (data.get("custom_bosses") or [])]
+            boss_deaths = max(0, int(data.get("boss_deaths", 0)))
+            if boss is not None:
+                counts[boss] = boss_deaths
+            else:
+                boss_deaths = 0
+            return cls(boss=boss, boss_deaths=boss_deaths, session=0,
+                       total=max(0, int(data.get("total", 0))),
+                       boss_counts=counts, custom_bosses=custom)
+        except (OSError, ValueError, TypeError, AttributeError, OverflowError):
             return cls()
 
     def save(self, path: Path) -> None:

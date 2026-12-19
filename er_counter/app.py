@@ -110,6 +110,8 @@ def main() -> None:
         overlay.render(state, status)
 
     def pick(name: str) -> None:
+        if name not in bosses:
+            state.add_custom_boss(name)  # mod boss: shows up in search next time
         state.set_boss(name)
         changed()
 
@@ -134,7 +136,7 @@ def main() -> None:
                     f.write(line + "\n")
                 changed()
         elif kind == "search":
-            overlay.open_search(bosses, pick)
+            overlay.open_search(state.custom_bosses + bosses, pick)
         elif kind == "toggle":
             overlay.toggle()
 

@@ -30,4 +30,8 @@ To close it: right-click the box.
 
 - If EasyAntiCheat is running, the game memory is never touched; F9/F10 still work.
 - If hotkeys do nothing while the game is focused, run `run.bat` as administrator.
-- Session resets every launch; boss and total are saved in `state.json`.
+- Session resets every launch; total and every boss's count are saved in `state.json`.
+- Switching bosses with F7 keeps each boss's count, so you can come back later. F8 resets that boss.
+- Names you type that aren't in the list (mod bosses) are remembered and show up in search.
+- The game reports 0 deaths on loading screens, so on a brand new character the very first death
+  isn't auto-counted. Press F9 once.
