@@ -34,6 +34,13 @@ class CounterState:
         self.boss = name
         self.boss_deaths = self.boss_counts.get(name, 0)
 
+    def clear_boss(self) -> None:
+        """Not at a boss anymore (exploring). The boss keeps its count for later."""
+        if self.boss is not None:
+            self.boss_counts[self.boss] = self.boss_deaths
+        self.boss = None
+        self.boss_deaths = 0
+
     def boss_dead(self) -> tuple[str, int] | None:
         """Finish the current boss. Returns (boss, deaths), or None if no boss."""
         if self.boss is None:

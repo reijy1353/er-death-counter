@@ -46,6 +46,7 @@ FG = "#c8b27a"  # pale menu gold
 TEXT = "#e9e0c9"  # parchment beige
 DIM = "#857d6c"  # faded
 SELECT = "#4a3f22"  # dark gold highlight
+NO_BOSS = "— No boss (exploring) —"
 
 
 class Overlay:
@@ -125,7 +126,8 @@ class Overlay:
         self.root.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
 
     # --- search popup ------------------------------------------------------
-    def open_search(self, bosses: list[str], on_pick: Callable[[str], None]) -> None:
+    def open_search(self, bosses: list[str], on_pick: Callable[[str | None], None]) -> None:
+        """on_pick(name), or on_pick(None) for "No boss" (top entry when nothing is typed)."""
         if self._popup is not None and self._popup.winfo_exists():
             self._popup.lift()
             self._popup.focus_force()
@@ -151,6 +153,9 @@ class Overlay:
 
         def refresh(*_: object) -> None:
             listbox.delete(0, "end")
+            if not query.get().strip():
+                listbox.insert("end", NO_BOSS)  # F7 + Enter = deselect
+                listbox.itemconfig(0, fg=DIM)
             for name in search(query.get(), bosses):
                 listbox.insert("end", name)
             if listbox.size():
@@ -176,7 +181,9 @@ class Overlay:
         def pick(*_: object) -> None:
             cur = listbox.curselection()
             name = listbox.get(cur[0]) if cur else query.get().strip()
-            if name:  # no match -> typed text becomes a custom boss (Reforged)
+            if name == NO_BOSS:
+                on_pick(None)
+            elif name:  # no match -> typed text becomes a custom boss (Reforged)
                 on_pick(name)
             close()
 

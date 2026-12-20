@@ -75,6 +75,18 @@ def test_boss_dead_resets_only_that_boss():
     assert s.boss_deaths == 12
 
 
+def test_clear_boss_keeps_count_for_later():
+    s = CounterState()
+    s.set_boss("Malenia")
+    s.add_deaths(5)
+    s.clear_boss()
+    assert s.boss is None and s.boss_deaths == 0
+    s.add_deaths(1)  # exploring death: session/total only
+    assert (s.session, s.total) == (6, 6)
+    s.set_boss("Malenia")
+    assert s.boss_deaths == 5
+
+
 def test_custom_boss_remembered_once():
     s = CounterState()
     s.add_custom_boss("Reforged Mega Boss")

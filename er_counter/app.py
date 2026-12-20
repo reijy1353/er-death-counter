@@ -161,7 +161,11 @@ def main() -> None:
             store.state.game_deaths = game_deaths
         changed()
 
-    def pick(name: str) -> None:
+    def pick(name: str | None) -> None:
+        if name is None:  # "No boss": exploring, the boss keeps its count
+            store.state.clear_boss()
+            changed()
+            return
         if name not in bosses:
             store.add_custom_boss(name)  # mod boss: shows up in search next time
         store.state.set_boss(name)
