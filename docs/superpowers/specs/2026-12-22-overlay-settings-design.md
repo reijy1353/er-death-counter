@@ -39,6 +39,6 @@ Settings format: `.ini` over `.py` (a typo would break the program) and `.cfg` (
 familiar name). Python reads `.ini` without extra packages.
 
 ## Builder's calls
-- `settings.ini` is gitignored, since it is personal.
+- `settings.ini` is gitignored, since it is personal. `settings.ini.example` with the defaults is committed.
 - The game is recognised by its process name (`eldenring.exe`), not the window title.
 - When done: version 0.2.0, changelog entry, README section about settings.
