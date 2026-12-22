@@ -3,6 +3,12 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.2.0 - 2026-12-22
+
+- `settings.ini` for your own settings, created on first launch
+- The box is more see-through (70% instead of 88%), change it with `opacity`
+- The box only shows while you're in Elden Ring, turn that off with `only_over_game = no`
+
 ## 0.1.0 - 2026-12-22
 
 First version.

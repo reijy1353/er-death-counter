@@ -11,12 +11,15 @@ import keyboard
 
 from .bosses import load_bosses
 from .history import history_path, record_kill
-from .memory import DeathReader, DeathWatcher, eac_running
+from .memory import DeathReader, DeathWatcher, eac_running, game_running
+from .settings import load_settings
 from .state import Store
 from .ui import Overlay
+from .window import foreground_app, should_show
 
 DATA_DIR = Path(__file__).resolve().parent.parent
 STATE_FILE = DATA_DIR / "state.json"
+SETTINGS_FILE = DATA_DIR / "settings.ini"
 
 HOTKEYS = {"f7": "search", "f8": "boss_dead", "f9": "plus", "f10": "minus", "f11": "toggle"}
 
@@ -57,10 +60,11 @@ def reading_to_send(name: str | None, deaths: int, last: tuple | None) -> tuple 
 
 POLL_SECONDS = 0.5
 RETRY_SECONDS = 5.0
+VISIBILITY_MS = 250
 
 
 def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) -> None:
-    """Background thread: pushes ("deaths", n) and ("status", text) events."""
+    """Background thread: pushes ("deaths", n), ("status", text), ... events."""
     reader, watcher = DeathReader(), DeathWatcher()
     next_check = 0.0
     status = None
@@ -77,6 +81,7 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) 
         now = time.monotonic()
         if now >= next_check:
             next_check = now + RETRY_SECONDS
+            events.put(("game_running", game_running()))
             if eac_running():
                 reader.detach()
                 watcher.feed(None)
@@ -109,13 +114,15 @@ def main() -> None:
     mutex = single_instance()
     if mutex is None:
         return  # already running: a second copy would double-count every death
+    settings = load_settings(SETTINGS_FILE)
     store = Store.load(STATE_FILE)
     bosses = load_bosses()
     events: "queue.Queue[tuple[str, object]]" = queue.Queue()
     stop = threading.Event()
 
     root = tk.Tk()
-    overlay = Overlay(root)
+    overlay = Overlay(root, settings.opacity)
+    running = False  # is eldenring.exe open?
     status = STATUS_WAITING
     pending: dict = {"name": None, "deaths": 0, "game_deaths": None}  # unanswered new character
 
@@ -172,7 +179,7 @@ def main() -> None:
         changed()
 
     def handle(kind: str, arg: object) -> None:
-        nonlocal status
+        nonlocal status, running
         if kind == "deaths":
             add(int(arg))
         elif kind == "reading":
@@ -180,6 +187,8 @@ def main() -> None:
         elif kind == "status":
             status = str(arg)
             render()
+        elif kind == "game_running":
+            running = bool(arg)
         elif kind == "plus":
             add(1)
         elif kind == "minus":
@@ -208,12 +217,21 @@ def main() -> None:
         finally:
             root.after(100, pump)
 
+    def update_visibility() -> None:
+        overlay.set_auto_visible(should_show(
+            settings.only_over_game, running, foreground_app(), overlay.auto_visible))
+
+    def watch_window() -> None:
+        run_safely(update_visibility)
+        root.after(VISIBILITY_MS, watch_window)
+
     for key, action in HOTKEYS.items():
         keyboard.add_hotkey(key, lambda a=action: events.put((a, None)))
 
     threading.Thread(target=poll_game, args=(events, stop), daemon=True).start()
     render()
     root.after(100, pump)
+    watch_window()
     try:
         root.mainloop()
     finally:

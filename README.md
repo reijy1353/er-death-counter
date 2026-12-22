@@ -1,6 +1,6 @@
 # ER Death Counter
 
-Small always-on-top box that counts Elden Ring deaths: per boss, this session, and total.
+Small box on top of the game that counts Elden Ring deaths: per boss, this session, and total.
 Deaths are read automatically from the game (offline / EasyAntiCheat off only).
 
 ## Run
@@ -22,9 +22,18 @@ python -m venv .venv
 | F8  | BOSS DEAD: writes `Boss name: deaths` to `history\<character>.txt` (later kills: `Boss name (NG+1): deaths`) |
 | F9  | +1 death (manual) |
 | F10 | -1 death (fix a mistake) |
-| F11 | Hide / show the box |
+| F11 | Hide / show the box (only while the box could be showing) |
 
 To close it: right-click the box.
+
+## Settings
+
+`settings.ini` is created on first launch (defaults are in `settings.ini.example`). Restart the counter after changing it.
+
+| Setting | Does |
+|---------|------|
+| `opacity` | 0.2 = almost invisible, 1.0 = solid |
+| `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
 
 ## Notes
 

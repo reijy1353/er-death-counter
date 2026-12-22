@@ -50,13 +50,13 @@ NO_BOSS = "— No boss (exploring) —"
 
 
 class Overlay:
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, opacity: float = 0.70) -> None:
         self.root = root
         self.font = ui_font()  # Cinzel (bundled) or Segoe UI if it can't load
         root.title("ER Death Counter")
         root.overrideredirect(True)
         root.attributes("-topmost", True)
-        root.attributes("-alpha", 0.88)
+        root.attributes("-alpha", opacity)
         root.configure(bg=FG)  # 1px gold showing around the inner frame = border
         self._dragged = False  # until the user drags it, keep the box in the top-right corner
 
@@ -76,7 +76,8 @@ class Overlay:
             w.bind("<B1-Motion>", self._drag_move)
             w.bind("<Button-3>", lambda e: root.destroy())  # right-click = close
 
-        self._visible = True
+        self._user_hidden = False  # F11
+        self.auto_visible = True  # False while another app is in front
         self._popup: tk.Toplevel | None = None
         self._drag = (0, 0)
 
@@ -111,8 +112,19 @@ class Overlay:
         return x, self.root.winfo_y() + self.root.winfo_height() + 8
 
     def toggle(self) -> None:
-        self._visible = not self._visible
-        if self._visible:
+        """F11. Ignored while auto-hidden: F11 in a browser means fullscreen, not our box."""
+        if not self.auto_visible:
+            return
+        self._user_hidden = not self._user_hidden
+        self._apply_visibility()
+
+    def set_auto_visible(self, visible: bool) -> None:
+        if visible != self.auto_visible:
+            self.auto_visible = visible
+            self._apply_visibility()
+
+    def _apply_visibility(self) -> None:
+        if self.auto_visible and not self._user_hidden:
             self.root.deiconify()
             self.root.attributes("-topmost", True)
         else:

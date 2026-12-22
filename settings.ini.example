@@ -1,0 +1,7 @@
+; Restart the counter after changing something here.
+
+[overlay]
+; 0.2 = almost invisible, 1.0 = solid
+opacity = 0.70
+; yes = only show while you're in Elden Ring, no = always on top
+only_over_game = yes

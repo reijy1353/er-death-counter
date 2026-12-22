@@ -39,6 +39,11 @@ def eac_running() -> bool:
     return False
 
 
+def game_running() -> bool:
+    return any((p.info.get("name") or "").lower() == GAME_EXE
+               for p in psutil.process_iter(["name"]))
+
+
 def find_pattern(data: bytes, pattern: str) -> int:
     """Offset of the first match of an IDA-style pattern ("48 8B ?? ..."), or -1."""
     regex = b"".join(
