@@ -63,3 +63,8 @@ def test_broken_file_gives_defaults_and_is_not_touched(tmp_path, raw):
 ])
 def test_auto_boss(tmp_path, text, expected):
     assert load_settings(write(tmp_path, text)).auto_boss is expected
+
+
+@pytest.mark.parametrize("value, expected", [("3", 3), ("0", 0), ("-5", 0), ("lots", 10), ("", 10)])
+def test_backups_to_keep(tmp_path, value, expected):
+    assert load_settings(write(tmp_path, f"[backups]\nkeep = {value}\n")).backups == expected

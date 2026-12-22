@@ -20,6 +20,10 @@ only_over_game = yes
 [bosses]
 ; yes = bosses are picked and saved by themselves, no = only with F7 and F8
 auto_boss = yes
+
+[backups]
+; how many old copies of your counts to keep, 0 = no backups
+keep = 10
 """
 
 
@@ -28,6 +32,7 @@ class Settings:
     opacity: float = 0.70
     only_over_game: bool = True
     auto_boss: bool = True
+    backups: int = 10
 
 
 def _opacity(text: str) -> float:
@@ -48,6 +53,10 @@ def load_settings(path: Path) -> Settings:
         parser.read_string(path.read_text(encoding="utf-8-sig"))  # -sig: Notepad can add a BOM
     except (OSError, ValueError, configparser.Error):
         return settings
+    try:
+        settings.backups = max(0, parser.getint("backups", "keep"))
+    except (ValueError, configparser.Error):
+        pass
     try:
         settings.opacity = _opacity(parser.get("overlay", "opacity"))
     except (ValueError, configparser.Error):

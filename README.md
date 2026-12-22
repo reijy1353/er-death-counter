@@ -47,6 +47,7 @@ To close it: right-click the box.
 | `opacity` | 0.2 = almost invisible, 1.0 = solid |
 | `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
 | `auto_boss` | `yes` = bosses are picked and saved by themselves, `no` = only with F7 and F8 |
+| `keep` | How many backups to keep, 0 = no backups |
 
 ## History
 
@@ -62,6 +63,16 @@ Each character has a folder in `history`:
 - The same boss beaten twice in one playthrough shows up as `Boss name (2)`.
 - The files are written from `state.json`, so changes you make in them get overwritten.
 - The playthrough follows the game's NG+ number. This isn't tested in a real NG+ yet.
+
+## Backups
+
+Every start copies `state.json` and `history` to `backups\<date>`, if something changed since the last backup.
+
+To go back to one:
+
+1. Close the counter (right-click the box).
+2. Delete `state.json` and the `history` folder.
+3. Copy both from the backup into the counter's folder.
 
 ## Notes
 

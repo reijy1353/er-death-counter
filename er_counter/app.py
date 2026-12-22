@@ -6,10 +6,12 @@ import shutil
 import threading
 import time
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
 
 import keyboard
 
+from .backup import make_backup
 from .bosses import load_bosses
 from .fights import FightWatcher
 from .history import (folder_name, import_old_kills, move_history, old_history_path,
@@ -24,6 +26,7 @@ DATA_DIR = Path(__file__).resolve().parent.parent
 STATE_FILE = DATA_DIR / "state.json"
 SETTINGS_FILE = DATA_DIR / "settings.ini"
 HISTORY_DIR = DATA_DIR / "history"
+BACKUP_DIR = DATA_DIR / "backups"
 NO_CHARACTER = "unnamed"  # history folder while no character is known
 
 HOTKEYS = {"f6": "next_run", "f7": "search", "f8": "boss_dead", "f9": "plus", "f10": "minus",
@@ -169,6 +172,9 @@ def main() -> None:
     if mutex is None:
         return  # already running: a second copy would double-count every death
     settings = load_settings(SETTINGS_FILE)
+    # Before loading: a broken state.json would be replaced by an empty one.
+    backup_error = run_safely(make_backup, [STATE_FILE, HISTORY_DIR], BACKUP_DIR, settings.backups,
+                              datetime.now())
     store = Store.load(STATE_FILE)
     bosses = load_bosses()
     events: "queue.Queue[tuple[str, object]]" = queue.Queue()
@@ -195,6 +201,8 @@ def main() -> None:
             parts.append(undo)
         else:
             parts += [status, undo]
+        if backup_error:
+            parts.append(f"Backup failed: {backup_error}")
         overlay.render(store.state, " · ".join(p for p in parts if p))
 
     def changed() -> None:

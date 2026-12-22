@@ -3,6 +3,11 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.5.0 - 2026-12-22
+
+- Every start makes a backup of your counts and history in the `backups` folder, if something changed
+- Keeps the newest 10, change it with `keep` in `settings.ini` (0 = no backups)
+
 ## 0.4.0 - 2026-12-22
 
 - Bosses are picked by themselves when their health bar shows up, with the name from the game (mod bosses too)

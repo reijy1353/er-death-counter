@@ -13,6 +13,7 @@ def play(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "STATE_FILE", tmp_path / "state.json")
     monkeypatch.setattr(app, "SETTINGS_FILE", tmp_path / "settings.ini")
     monkeypatch.setattr(app, "HISTORY_DIR", tmp_path / "history")
+    monkeypatch.setattr(app, "BACKUP_DIR", tmp_path / "backups")
     monkeypatch.setattr(app, "PUMP_MS", 5)
     monkeypatch.setattr(app, "VISIBILITY_MS", 5)
     monkeypatch.setattr(app, "single_instance", lambda: 1)
@@ -223,3 +224,17 @@ def test_boss_on_the_box_after_a_restart_still_only_counts_in_fights(play, tmp_p
     play(GLEB + [("fight_start", (1, "Margit")), ("deaths", 1), ("fight_end", None)])
     play([READING, boss_is("Margit"), ("other_deaths", 1), ("boss_dead", None)])
     assert game_txt(tmp_path).startswith("Margit: 1\n")
+
+
+def test_broken_state_is_backed_up_before_it_is_replaced(play, tmp_path):
+    (tmp_path / "state.json").write_text("{broken")
+    play([READING])
+    [backup] = (tmp_path / "backups").iterdir()
+    assert text(backup / "state.json") == "{broken"
+
+
+def test_failed_backup_is_shown_and_counting_goes_on(play, tmp_path):
+    (tmp_path / "state.json").write_text("{}")
+    (tmp_path / "backups").write_text("a file where the folder should be")
+    play(GLEB + [("deaths", 1), status_is("Backup failed")])
+    assert '"total": 1' in text(tmp_path / "state.json")
