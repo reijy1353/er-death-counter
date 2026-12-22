@@ -16,6 +16,10 @@ DEFAULT_TEXT = """\
 opacity = 0.70
 ; yes = only show while you're in Elden Ring, no = always on top
 only_over_game = yes
+
+[bosses]
+; yes = bosses are picked and saved by themselves, no = only with F7 and F8
+auto_boss = yes
 """
 
 
@@ -23,6 +27,7 @@ only_over_game = yes
 class Settings:
     opacity: float = 0.70
     only_over_game: bool = True
+    auto_boss: bool = True
 
 
 def _opacity(text: str) -> float:
@@ -47,8 +52,10 @@ def load_settings(path: Path) -> Settings:
         settings.opacity = _opacity(parser.get("overlay", "opacity"))
     except (ValueError, configparser.Error):
         pass
-    try:
-        settings.only_over_game = parser.getboolean("overlay", "only_over_game")
-    except (ValueError, configparser.Error):
-        pass
+    for name, section in (("only_over_game", "overlay"), ("auto_boss", "bosses"),
+                          ("auto_boss", "overlay")):  # files from 0.3.0 only have [overlay]
+        try:
+            setattr(settings, name, parser.getboolean(section, name))
+        except (ValueError, configparser.Error):
+            pass
     return settings

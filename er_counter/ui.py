@@ -46,6 +46,8 @@ FG = "#c8b27a"  # pale menu gold
 TEXT = "#e9e0c9"  # parchment beige
 DIM = "#857d6c"  # faded
 SELECT = "#4a3f22"  # dark gold highlight
+RED = "#c8402f"
+NO_NAME = "Couldn't read the name - F7"
 NO_BOSS = "— No boss (exploring) —"
 
 
@@ -92,7 +94,10 @@ class Overlay:
         c.create_polygon(mid, 1, mid + 5, 6, mid, 11, mid - 5, 6, fill=FG, outline=FG)
 
     def render(self, state: CounterState, status: str) -> None:
-        self.boss_label.config(text=state.boss or "No boss selected")
+        if state.boss is None and state.nameless is not None:
+            self.boss_label.config(text=NO_NAME, fg=RED)
+        else:
+            self.boss_label.config(text=state.boss or "No boss selected", fg=FG)
         self.count_label.config(
             text=f"Boss {state.boss_deaths}  ·  Session {state.session}  ·  Total {state.total}"
         )

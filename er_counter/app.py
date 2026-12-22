@@ -11,6 +11,7 @@ from pathlib import Path
 import keyboard
 
 from .bosses import load_bosses
+from .fights import FightWatcher
 from .history import (folder_name, import_old_kills, move_history, old_history_path,
                       write_history)
 from .memory import DeathReader, DeathWatcher, NgWatcher, eac_running, game_running
@@ -29,9 +30,12 @@ HOTKEYS = {"f6": "next_run", "f7": "search", "f8": "boss_dead", "f9": "plus", "f
            "f11": "toggle"}
 
 STATUS_READING = "Auto: reading game"
+STATUS_NO_BOSSES = "Auto: deaths only, pick bosses with F7"
 STATUS_WAITING = "Waiting for Elden Ring..."
 STATUS_EAC = "EAC detected - manual mode (F9/F10)"
 STATUS_UNSUPPORTED = "Game version not supported - manual mode (F9/F10)"
+WAIT_FOR_CHARACTER = {"deaths", "other_deaths", "plus", "minus", "ng", "fight_start", "fight_rename",
+                      "fight_won", "fight_end"}
 MUTEX_NAME = "Local\\er_death_counter"
 
 
@@ -63,14 +67,17 @@ def reading_to_send(name: str | None, deaths: int, last: tuple | None) -> tuple 
     return (name, deaths)
 
 
-POLL_SECONDS = 0.5
+POLL_SECONDS = 0.25
 RETRY_SECONDS = 5.0
 VISIBILITY_MS = 250
+PUMP_MS = 100
 
 
-def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) -> None:
+def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
+              auto_boss: bool = True) -> None:
     """Background thread: pushes ("deaths", n), ("status", text), ... events."""
     reader, watcher, ng_watcher = DeathReader(), DeathWatcher(), NgWatcher()
+    fights = FightWatcher()
     next_check = 0.0
     status = None
     last_reading: list = [None]  # last (character name, game death count) sent
@@ -80,6 +87,23 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) 
         if text != status:
             status = text
             events.put(("status", text))
+
+    def read_fight(now: float) -> tuple[list, list, bool]:
+        """(events to send before the deaths, events to send after, was this death in a fight?)"""
+        before = fights.in_fight(now)
+        try:
+            snap = reader.read_fight(fights.group)
+        except Exception:
+            return [], [], before  # one bad read, e.g. while loading: keep things as they are
+        found = fights.feed(snap, now)
+        first, later = [], []
+        for kind, *arg in found:
+            if kind in ("start", "rename"):
+                name = reader.boss_reader().name(arg[0]) if arg[0] else None
+                first.append(("fight_" + kind, (arg[0], name)))
+            else:
+                later.append(("fight_" + kind, None))
+        return first, later, before or fights.in_fight(now)
 
     def tick() -> None:
         nonlocal next_check
@@ -98,7 +122,8 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) 
         if status != STATUS_EAC:
             value = reader.read()
             if value is not None:
-                set_status(STATUS_READING)
+                no_bosses = auto_boss and value and reader.boss_reader() is None
+                set_status(STATUS_NO_BOSSES if no_bosses else STATUS_READING)
                 name = reader.read_name()
                 send = reading_to_send(name, value, last_reading[0])
                 if send:
@@ -107,9 +132,16 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) 
                 ng = ng_watcher.feed(name, value, reader.read_ng())
                 if ng is not None:
                     events.put(("ng", (name, ng)))  # before deaths: right playthrough
+            first, later, in_fight = read_fight(now) if auto_boss else ([], [], True)
             n = watcher.feed(value)
+            for event in first:
+                events.put(event)
             if n:
-                events.put(("deaths", n))
+                # Without boss detection every death goes to the boss on the box, like before.
+                known = auto_boss and reader.boss_reader() is not None
+                events.put(("other_deaths" if known and not in_fight else "deaths", n))
+            for event in later:
+                events.put(event)
 
     while not stop.is_set():
         err = run_safely(tick)  # never let one bad read kill auto counting
@@ -146,8 +178,9 @@ def main() -> None:
     overlay = Overlay(root, settings.opacity)
     running = False  # is eldenring.exe open?
     status = STATUS_WAITING
-    pending: dict = {"name": None, "deaths": 0, "game_deaths": None,
-                     "ng": None}  # unanswered new character
+    # unanswered new character; its events wait until you answer
+    pending: dict = {"name": None, "game_deaths": None, "events": []}
+    fight: dict = {"on": False, "id": None, "name": None}  # the fight going on now
     save_error: str | None = None  # history files couldn't be written
 
     def folder(name: str | None) -> str:
@@ -158,7 +191,7 @@ def main() -> None:
         undo = "Saved! F8 again = undo" if store.state.can_undo and not pending["name"] else None
         if save_error:
             parts.append(save_error)
-        elif undo and status == STATUS_READING:
+        elif undo and status in (STATUS_READING, STATUS_NO_BOSSES):
             parts.append(undo)
         else:
             parts += [status, undo]
@@ -171,11 +204,30 @@ def main() -> None:
         store.save(STATE_FILE)
         render()
 
-    def add(n: int) -> None:
-        if pending["name"]:
-            pending["deaths"] += n  # applied once you answer the popup
+    def add(n: int, in_fight: bool = True) -> None:
+        store.state.add_deaths(n, in_fight)
+        changed()
+
+    def boss_name(name_id: int | None, name: str | None) -> str | None:
+        return name or store.typed_names.get(str(name_id))
+
+    def remember(name: str) -> None:
+        if name not in bosses:
+            store.add_custom_boss(name)  # mod boss: shows up in search next time
+
+    def on_fight(kind: str, arg: tuple | None) -> None:
+        if kind == "fight_start":
+            fight.update(on=True, id=arg[0], name=boss_name(*arg))
+            if fight["name"]:
+                remember(fight["name"])
+            store.state.start_fight(fight["name"])
+        elif kind == "fight_rename":
+            if arg[1] and fight["name"] == store.state.boss:
+                store.state.boss_renamed(arg[1])
         else:
-            store.state.add_deaths(n)
+            fight["on"] = False
+            if kind == "fight_won":
+                store.state.boss_dead()  # does nothing if you were faster with F8
         changed()
 
     def switch(name: str) -> None:
@@ -193,11 +245,9 @@ def main() -> None:
         switch(name)
         if pending["game_deaths"]:
             store.state.game_deaths = pending["game_deaths"]
-        if pending["ng"] is not None:
-            store.state.game_ng_is(pending["ng"])
-        n, pending["name"], pending["deaths"], pending["ng"] = pending["deaths"], None, 0, None
-        if n:
-            store.state.add_deaths(n)
+        waiting, pending["name"], pending["events"] = pending["events"], None, []
+        for event in waiting:
+            handle(*event)
         changed()
 
     def on_reading(name: str, game_deaths: int) -> None:
@@ -217,9 +267,7 @@ def main() -> None:
         changed()
 
     def on_ng(name: str, ng: int) -> None:
-        if name == pending["name"]:
-            pending["ng"] = ng
-        elif name == store.current:
+        if name == store.current:
             store.state.game_ng_is(ng)
             changed()
 
@@ -228,15 +276,25 @@ def main() -> None:
             store.state.clear_boss()
             changed()
             return
-        if name not in bosses:
-            store.add_custom_boss(name)  # mod boss: shows up in search next time
+        remember(name)
+        if store.state.nameless is not None and fight["id"] is not None:
+            store.typed_names[str(fight["id"])] = name  # know it next time
         store.state.set_boss(name)
+        if fight["on"]:
+            fight["name"] = name
+            store.state.active.only_in_fight = True
         changed()
 
     def handle(kind: str, arg: object) -> None:
         nonlocal status, running
-        if kind == "deaths":
+        if pending["name"] and kind in WAIT_FOR_CHARACTER:
+            pending["events"].append((kind, arg))
+        elif kind == "deaths":
             add(int(arg))
+        elif kind == "other_deaths":
+            add(int(arg), in_fight=False)
+        elif kind.startswith("fight_"):
+            on_fight(kind, arg)
         elif kind == "reading":
             on_reading(*arg)
         elif kind == "status":
@@ -258,7 +316,11 @@ def main() -> None:
                 store.state.next_run()
                 changed()
         elif kind == "search":
-            overlay.open_search(store.custom_bosses + bosses, pick)
+            if fight["on"] and fight["name"] and store.state.boss != fight["name"]:
+                store.state.start_fight(fight["name"])
+                changed()
+            else:
+                overlay.open_search(store.custom_bosses + bosses, pick)
         elif kind == "toggle":
             overlay.toggle()
 
@@ -274,7 +336,7 @@ def main() -> None:
         except queue.Empty:
             pass
         finally:
-            root.after(100, pump)
+            root.after(PUMP_MS, pump)
 
     def update_visibility() -> None:
         overlay.set_auto_visible(should_show(
@@ -287,10 +349,10 @@ def main() -> None:
     for key, action in HOTKEYS.items():
         keyboard.add_hotkey(key, lambda a=action: events.put((a, None)))
 
-    threading.Thread(target=poll_game, args=(events, stop), daemon=True).start()
+    threading.Thread(target=poll_game, args=(events, stop, settings.auto_boss), daemon=True).start()
     run_safely(import_old_history, store)
     changed()
-    root.after(100, pump)
+    root.after(PUMP_MS, pump)
     watch_window()
     try:
         root.mainloop()

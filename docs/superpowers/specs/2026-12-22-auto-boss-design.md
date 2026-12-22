@@ -44,6 +44,6 @@ Both are in the same block of 1000, so the whole block is watched.
 
 ## Builder's calls
 - Death count, fight and health bar are read in one go, so a death always lands in the right fight.
-- The three new pointers are found by byte pattern, like GameDataMan, not by fixed position.
+- The three new objects are found by the class name the game keeps in memory, not by fixed position.
 - An existing `settings.ini` is not changed: without the `auto_boss` line it counts as `yes`.
 - A kill you already saved with F8 isn't saved a second time.

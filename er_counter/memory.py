@@ -10,6 +10,8 @@ import time
 
 import psutil
 
+from .boss_memory import BossReader
+from .fights import Snapshot
 from .state import MAX_NG
 
 GAME_EXE = "eldenring.exe"
@@ -21,6 +23,7 @@ FALLBACK_RVAS = (0x3D5DF38, 0x3D5DF58)  # from ERTools, differ by game patch
 MAX_SANE_DEATHS = 100_000
 BIG_JUMP = 3  # more than this many deaths at once = switched character/save
 UNSUPPORTED_RETRY_SECONDS = 60.0
+BOSS_RETRY_SECONDS = 5.0
 
 
 PLAYER_GAME_DATA_OFFSET = 0x8  # [GameDataMan + 0x8] = PlayerGameData
@@ -98,6 +101,8 @@ class DeathReader:
     def __init__(self) -> None:
         self._pm = None
         self._slot: int | None = None  # address holding the GameDataMan pointer
+        self._bosses: BossReader | None = None
+        self._bosses_retry = 0.0
         self._retry_after = 0.0
         self.unsupported = False  # True when the death counter couldn't be located
 
@@ -169,6 +174,26 @@ class DeathReader:
                 self.detach()
         return value
 
+    def boss_reader(self) -> BossReader | None:
+        """Reader for boss fights in the attached game, or None while it can't be used."""
+        if self._pm is None:
+            return None
+        if self._bosses is None:
+            import pymem.process
+
+            mod = pymem.process.module_from_name(self._pm.process_handle, GAME_EXE)
+            self._bosses = BossReader(self._pm, mod.lpBaseOfDll, mod.SizeOfImage)
+        now = time.monotonic()
+        if not self._bosses.ready and now >= self._bosses_retry:
+            self._bosses_retry = now + BOSS_RETRY_SECONDS
+            self._bosses.locate()
+        return self._bosses if self._bosses.ready else None
+
+    def read_fight(self, group: int | None) -> Snapshot | None:
+        bosses = self.boss_reader()
+        gdm = self._pm.read_ulonglong(self._slot) if bosses else 0
+        return bosses.snapshot(gdm, group) if gdm else None
+
     def read_name(self) -> str | None:
         """Loaded character's name, or None (title screen / not attached)."""
         if self._pm is None or self._slot is None:
@@ -201,6 +226,8 @@ class DeathReader:
                 pass
         self._pm = None
         self._slot = None
+        self._bosses = None
+        self._bosses_retry = 0.0
 
 
 if __name__ == "__main__":

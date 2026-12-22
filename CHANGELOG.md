@@ -3,6 +3,16 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.4.0 - 2026-12-22
+
+- Bosses are picked by themselves when their health bar shows up, with the name from the game (mod bosses too)
+- Kills are saved by themselves, F8 = undo
+- Deaths outside the fight count as "Other", even if the last boss is still on the box
+- Bosses that change name count as one: `First name (Second name): 12`
+- F7 in a fight picks the boss from the health bar, F7 again to type a name
+- Turn it off with `auto_boss = no` in `settings.ini`
+- Not tested yet: two-phase bosses, co-op, several bosses at once. If a kill isn't saved, press F8
+
 ## 0.3.0 - 2026-12-22
 
 - Every character has a history folder with one file per playthrough (`game.txt`, `ng1.txt`, ...) and `totals.txt`

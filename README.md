@@ -1,7 +1,7 @@
 # ER Death Counter
 
 Small box on top of the game that counts Elden Ring deaths: per boss, this session, and total.
-Deaths are read automatically from the game (offline / EasyAntiCheat off only).
+Deaths, bosses and kills are read automatically from the game (offline / EasyAntiCheat off only).
 
 ## Run
 
@@ -14,13 +14,24 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
 
+## Bosses
+
+You don't have to press anything:
+
+- The fight starts: the boss is picked, with the name from his health bar.
+- You die in the fight: +1 for the boss. Deaths outside the fight are "Other deaths".
+- You leave: he keeps his count.
+- You win: the kill is saved. F8 = undo.
+
+If a kill isn't saved, press F8. Two-phase bosses, co-op and fights with several bosses aren't tested yet.
+
 ## Hotkeys
 
 | Key | Does |
 |-----|------|
 | F6  | Next playthrough: NG, NG+1, ... and back to NG. Only needed if the counter got it wrong (ignored while the box is auto-hidden) |
-| F7  | Search / pick a boss (type, arrows, Enter; Esc cancels). No match = your typed name is used. F7 + Enter right away = No boss (exploring) |
-| F8  | BOSS DEAD: writes `Boss name: deaths` to the history. F8 again = undo, until you pick another boss |
+| F7  | Search / pick a boss yourself. A boss picked outside a fight gets every death until the next fight starts (type, arrows, Enter; Esc cancels). No match = your typed name is used. F7 + Enter right away = No boss (exploring) |
+| F8  | BOSS DEAD, for when the counter missed it: writes `Boss name: deaths` to the history. F8 again = undo, until you pick another boss |
 | F9  | +1 death (manual) |
 | F10 | -1 death (fix a mistake) |
 | F11 | Hide / show the box (only while the box could be showing) |
@@ -29,12 +40,13 @@ To close it: right-click the box.
 
 ## Settings
 
-`settings.ini` is created on first launch (defaults are in `settings.ini.example`). Restart the counter after changing it.
+`settings.ini` is created on first launch (defaults are in `settings.ini.example`). Restart the counter after changing it. If your file is older and a setting is missing, copy the line from the example.
 
 | Setting | Does |
 |---------|------|
 | `opacity` | 0.2 = almost invisible, 1.0 = solid |
 | `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
+| `auto_boss` | `yes` = bosses are picked and saved by themselves, `no` = only with F7 and F8 |
 
 ## History
 

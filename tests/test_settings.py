@@ -53,3 +53,13 @@ def test_broken_file_gives_defaults_and_is_not_touched(tmp_path, raw):
     path.write_bytes(raw)
     assert load_settings(path) == Settings()
     assert path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("[overlay]\nopacity = 0.4\n", True),  # file from before 0.4.0
+    ("[bosses]\nauto_boss = no\n", False),
+    ("[overlay]\nauto_boss = no\n", False),
+    ("[bosses]\nauto_boss = maybe\n", True),
+])
+def test_auto_boss(tmp_path, text, expected):
+    assert load_settings(write(tmp_path, text)).auto_boss is expected

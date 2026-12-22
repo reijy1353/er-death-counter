@@ -4,7 +4,7 @@ import json
 import pytest
 
 from er_counter import app
-from er_counter.ui import Overlay
+from er_counter.ui import NO_NAME, Overlay
 
 
 @pytest.fixture
@@ -13,6 +13,8 @@ def play(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "STATE_FILE", tmp_path / "state.json")
     monkeypatch.setattr(app, "SETTINGS_FILE", tmp_path / "settings.ini")
     monkeypatch.setattr(app, "HISTORY_DIR", tmp_path / "history")
+    monkeypatch.setattr(app, "PUMP_MS", 5)
+    monkeypatch.setattr(app, "VISIBILITY_MS", 5)
     monkeypatch.setattr(app, "single_instance", lambda: 1)
     monkeypatch.setattr(app, "foreground_app", lambda: "game")
     monkeypatch.setattr(app.keyboard, "add_hotkey", lambda *a: None)
@@ -43,10 +45,10 @@ def play(tmp_path, monkeypatch):
                 first(box)
             else:
                 box["events"].put(first)
-            ov.root.after(130, lambda: step(rest))  # the app handles events every 100 ms
+            ov.root.after(40, lambda: step(rest))  # several rounds of the app's own timers
 
         monkeypatch.setattr(app, "Overlay", TestOverlay)
-        monkeypatch.setattr(app, "poll_game", lambda events, stop: box.update(events=events))
+        monkeypatch.setattr(app, "poll_game", lambda events, stop, auto: box.update(events=events))
         errors = []
         monkeypatch.setattr("tkinter.Tk.report_callback_exception",
                             lambda self, *exc: errors.append(exc))
@@ -141,3 +143,83 @@ def test_locked_history_file_does_not_lose_counts(play, tmp_path, monkeypatch):
     play([("reading", ("gleb", 5)), ("deaths", 2), status_is("PermissionError")])
     state = json.loads(text(tmp_path / "state.json"))
     assert state["characters"]["gleb"]["runs"]["0"]["total"] == 2
+
+
+GLEB = [READING, ("reading", ("gleb", 5))]
+
+
+def boss_is(name):
+    def check(box):
+        assert box["overlay"].boss_label.cget("text") == name
+    return check
+
+
+def game_txt(tmp_path):
+    return text(tmp_path / "history" / "gleb" / "game.txt")
+
+
+def test_whole_fight_without_pressing_anything(play, tmp_path):
+    play(GLEB + [
+        ("fight_start", (1, "Beast Clergyman")), boss_is("Beast Clergyman"), ("deaths", 1),
+        ("fight_end", None), boss_is("Beast Clergyman"), ("other_deaths", 1),
+        ("fight_start", (1, "Beast Clergyman")), ("fight_rename", (2, "Maliketh")),
+        boss_is("Beast Clergyman"), ("deaths", 1), ("fight_end", None),
+        ("fight_start", (1, "Beast Clergyman")), ("fight_won", None),
+        status_is("Saved! F8 again = undo"), boss_is("No boss selected"),
+    ])
+    assert game_txt(tmp_path) == (
+        "Beast Clergyman (Maliketh): 2\n\nBoss deaths: 2\nOther deaths: 1\nTotal deaths: 3\n")
+
+
+def test_f8_before_the_counter_notices_saves_once(play, tmp_path):
+    play(GLEB + [("fight_start", (1, "Margit")), ("boss_dead", None), ("fight_won", None),
+                 status_is("Saved!")])
+    assert game_txt(tmp_path).count("Margit") == 1
+
+
+def test_undo_an_automatic_kill(play, tmp_path):
+    play(GLEB + [("fight_start", (1, "Margit")), ("deaths", 3), ("fight_won", None),
+                 ("boss_dead", None), boss_is("Margit")])
+    assert not (tmp_path / "history" / "gleb" / "game.txt").exists()
+
+
+def test_boss_picked_by_hand_counts_every_death(play, tmp_path):
+    play(GLEB + [("search", None), lambda b: b["pick"]("Margit"), ("other_deaths", 2),
+                 ("boss_dead", None)])
+    assert game_txt(tmp_path).startswith("Margit: 2\n")
+
+
+def test_f7_in_a_fight_takes_the_boss_from_the_health_bar(play):
+    play(GLEB + [("fight_start", (1, "Margit")), ("search", None),
+                 lambda b: b.pop("pick")("Godrick"), boss_is("Godrick"),
+                 ("fight_end", None), ("fight_start", (1, "Margit")),
+                 ("boss_dead", None), boss_is("No boss selected"),
+                 ("search", None), boss_is("Margit"), box_has_no_search])
+
+
+def box_has_no_search(box):
+    assert "pick" not in box
+
+
+def test_name_that_cannot_be_read(play, tmp_path):
+    play(GLEB + [
+        ("fight_start", (77, None)), boss_is(NO_NAME), ("deaths", 2), ("fight_end", None),
+        ("other_deaths", 1), ("search", None), lambda b: b["pick"]("Weird Boss"),
+        ("fight_start", (77, None)), boss_is("Weird Boss"),  # remembered
+        ("deaths", 1), ("fight_won", None),
+    ])
+    assert game_txt(tmp_path) == (
+        "Weird Boss: 3\n\nBoss deaths: 3\nOther deaths: 1\nTotal deaths: 4\n")
+
+
+def test_fight_during_the_new_character_question(play, tmp_path):
+    play(GLEB + [("reading", ("bagdan", 9)), ("fight_start", (1, "Margit")), ("deaths", 1),
+                 ("fight_won", None), lambda b: b["answer"](None)])
+    assert text(tmp_path / "history" / "bagdan" / "game.txt").startswith("Margit: 1\n")
+    assert not (tmp_path / "history" / "gleb").exists()
+
+
+def test_boss_on_the_box_after_a_restart_still_only_counts_in_fights(play, tmp_path):
+    play(GLEB + [("fight_start", (1, "Margit")), ("deaths", 1), ("fight_end", None)])
+    play([READING, boss_is("Margit"), ("other_deaths", 1), ("boss_dead", None)])
+    assert game_txt(tmp_path).startswith("Margit: 1\n")

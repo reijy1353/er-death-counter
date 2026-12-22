@@ -37,7 +37,8 @@ def run_text(run: Run) -> str:
     for boss, deaths in run.kills:
         seen[boss] = seen.get(boss, 0) + 1
         again = f" ({seen[boss]})" if seen[boss] > 1 else ""
-        lines.append(f"{boss}{again}: {deaths}")
+        second = f" ({run.second_names[boss]})" if boss in run.second_names else ""
+        lines.append(f"{boss}{second}{again}: {deaths}")
     return "\n".join(lines + _totals(run.boss_total, run.other)) + "\n"
 
 

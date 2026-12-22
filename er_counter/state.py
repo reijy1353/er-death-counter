@@ -23,6 +23,8 @@ class Run:
     total: int = 0
     boss_counts: dict[str, int] = field(default_factory=dict)  # bosses not beaten yet
     kills: list[tuple[str, int]] = field(default_factory=list)
+    second_names: dict[str, str] = field(default_factory=dict)  # bosses that change name mid-fight
+    only_in_fight: bool = False  # boss picked by the game: deaths outside the fight aren't his
 
     @property
     def boss_total(self) -> int:
@@ -34,7 +36,8 @@ class Run:
 
     def to_dict(self) -> dict:
         return {"boss": self.boss, "total": self.total, "boss_counts": self.boss_counts,
-                "kills": [list(k) for k in self.kills]}
+                "kills": [list(k) for k in self.kills], "second_names": self.second_names,
+                "only_in_fight": self.only_in_fight}
 
     @classmethod
     def from_dict(cls, data: dict) -> "Run":
@@ -44,6 +47,8 @@ class Run:
             total=max(0, int(data.get("total", 0))),
             boss_counts={str(k): max(0, int(v)) for k, v in (data.get("boss_counts") or {}).items()},
             kills=[(str(b), max(0, int(n))) for b, n in (data.get("kills") or [])],
+            second_names={str(k): str(v) for k, v in (data.get("second_names") or {}).items()},
+            only_in_fight=bool(data.get("only_in_fight")),
         )
         run.total = max(run.total, run.boss_total)
         return run
@@ -62,6 +67,7 @@ class CounterState:
     old_format: bool = False  # saved before 0.3.0: kills are still in history/<name>.txt
     has_folder: bool = False  # the history folder was made by us, safe to write into
     can_undo: bool = False  # last F8 can still be taken back
+    nameless: int | None = None  # deaths to a boss whose name couldn't be read (None = no such boss)
 
     @property
     def active(self) -> Run:
@@ -79,10 +85,13 @@ class CounterState:
     def total(self) -> int:
         return sum(r.total for r in self.runs.values())
 
-    def add_deaths(self, n: int) -> None:
+    def add_deaths(self, n: int, in_fight: bool = True) -> None:
         """Add n deaths (n can be negative to undo); counters never go below 0."""
         run = self.active
-        if run.boss is not None:
+        if run.boss is None:
+            if self.nameless is not None and in_fight:
+                self.nameless = max(0, self.nameless + n)
+        elif in_fight or not run.only_in_fight:
             run.boss_counts[run.boss] = max(0, self.boss_deaths + n)
         before = run.total
         run.total = max(run.total + n, run.boss_total, 0)  # total always covers the boss deaths
@@ -92,9 +101,27 @@ class CounterState:
         """Switch boss; the old boss keeps its count, the new one resumes its own."""
         if name == self.boss:
             return
-        self.active.boss = name
-        self.active.boss_counts.setdefault(name, 0)
+        run = self.active
+        run.boss, run.only_in_fight = name, False
+        # deaths from before you typed the name; they're in the total already
+        run.boss_counts[name] = run.boss_counts.get(name, 0) + (self.nameless or 0)
+        self.nameless = None
         self.can_undo = False
+
+    def start_fight(self, name: str | None) -> None:
+        """The game says a boss fight started; None = the name can't be read."""
+        if name is None:
+            self.clear_boss()
+            self.can_undo = False
+            self.nameless = self.nameless or 0
+        else:
+            self.nameless = None  # a different boss: those deaths stay "other"
+            self.set_boss(name)
+            self.active.only_in_fight = True
+
+    def boss_renamed(self, name: str) -> None:
+        if self.boss not in (None, name):
+            self.active.second_names.setdefault(self.boss, name)
 
     def clear_boss(self) -> None:
         """Not at a boss anymore (exploring). The boss keeps its count for later."""
@@ -125,6 +152,7 @@ class CounterState:
         if run != self.run:
             self.run = run
             self.can_undo = False
+            self.nameless = None
 
     def game_ng_is(self, ng: int) -> None:
         """Follow the game, but only when its number changes: an F6 choice stays."""
@@ -205,6 +233,7 @@ class Store:
     characters: dict[str, CounterState] = field(default_factory=dict)
     current: str | None = None
     custom_bosses: list[str] = field(default_factory=list)
+    typed_names: dict[str, str] = field(default_factory=dict)  # name id -> what you typed for it
     legacy: CounterState | None = None  # pre-character save: goes to the first character seen
     _scratch: CounterState = field(default_factory=CounterState)  # before any character
 
@@ -249,6 +278,7 @@ class Store:
             "current": self.current,
             "characters": {n: st.to_dict() for n, st in self.characters.items()},
             "custom_bosses": self.custom_bosses,
+            "typed_names": self.typed_names,
         }
         if self._scratch != CounterState():
             data["scratch"] = self._scratch.to_dict()
@@ -270,6 +300,8 @@ class Store:
             legacy = CounterState.from_dict(data["legacy"]) if data.get("legacy") else None
             return cls(characters=chars, current=current if current in chars else None,
                        custom_bosses=custom, legacy=legacy,
+                       typed_names={str(k): str(v)
+                                    for k, v in (data.get("typed_names") or {}).items()},
                        _scratch=CounterState.from_dict(data.get("scratch") or {"runs": {}}))
         except (OSError, ValueError, TypeError, AttributeError):
             return cls()
