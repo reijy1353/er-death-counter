@@ -10,6 +10,8 @@ import time
 
 import psutil
 
+from .state import MAX_NG
+
 GAME_EXE = "eldenring.exe"
 EAC_PROCESSES = {"start_protected_game.exe", "easyanticheat.exe", "easyanticheat_eos.exe"}
 DEATHS_OFFSET = 0x94
@@ -22,6 +24,7 @@ UNSUPPORTED_RETRY_SECONDS = 60.0
 
 
 PLAYER_GAME_DATA_OFFSET = 0x8  # [GameDataMan + 0x8] = PlayerGameData
+NG_OFFSET = 0x120  # [GameDataMan + 0x120] = NG+ number (ng_lvl in fromsoftware-rs)
 NAME_OFFSET = 0x9C  # character name, UTF-16, up to 16 chars (verified in game)
 
 
@@ -69,6 +72,24 @@ class DeathWatcher:
             return 0
         diff = value - last
         return diff if 0 < diff <= BIG_JUMP else 0
+
+
+class NgWatcher:
+    """Turns raw NG+ readings into a number we can trust, or None when there's no news."""
+
+    def __init__(self) -> None:
+        self._seen: tuple | None = None
+        self._sent: tuple | None = None
+
+    def feed(self, name: str | None, deaths: int | None, ng: int | None) -> int | None:
+        # 0 deaths = maybe a loading screen, where the NG+ number would be 0 too.
+        reading = (name, ng) if name and deaths and ng is not None else None
+        confirmed = reading is not None and reading == self._seen
+        self._seen = reading
+        if not confirmed or reading == self._sent:
+            return None
+        self._sent = reading
+        return ng
 
 
 class DeathReader:
@@ -160,6 +181,17 @@ class DeathReader:
             return decode_name(self._pm.read_bytes(pgd + NAME_OFFSET, 32))
         except Exception:
             return None
+
+    def read_ng(self) -> int | None:
+        """NG+ number (0 = first playthrough), or None if it can't be read or looks wrong."""
+        if self._pm is None or self._slot is None:
+            return None
+        try:
+            gdm = self._pm.read_ulonglong(self._slot)
+            ng = self._pm.read_uint(gdm + NG_OFFSET) if gdm else None
+        except Exception:
+            return None
+        return ng if ng is not None and ng <= MAX_NG else None
 
     def detach(self) -> None:
         if self._pm is not None:

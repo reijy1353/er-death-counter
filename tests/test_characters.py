@@ -1,4 +1,3 @@
-from er_counter.history import history_path
 from er_counter.memory import decode_name
 from er_counter.state import Store
 
@@ -95,6 +94,8 @@ def test_decode_name_empty_is_none():
     assert decode_name(b"\x00" * 32) is None
 
 
-def test_history_path_is_safe_filename(tmp_path):
-    assert history_path(tmp_path, "gleb") == tmp_path / "history" / "gleb.txt"
-    assert history_path(tmp_path, 'a/b:c*?"') == tmp_path / "history" / "a_b_c___.txt"
+def test_counts_without_a_character_survive_a_restart(tmp_path):
+    store = Store()
+    store.state.add_deaths(2)
+    store.save(tmp_path / "s.json")
+    assert Store.load(tmp_path / "s.json").state.total == 2

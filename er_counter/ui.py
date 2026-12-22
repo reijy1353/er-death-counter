@@ -280,7 +280,9 @@ if __name__ == "__main__":  # demo
 
     root = tk.Tk()
     ov = Overlay(root)
-    st = CounterState(boss="Malenia, Blade of Miquella", boss_deaths=47, session=12, total=389)
+    st = CounterState()
+    st.set_boss("Malenia, Blade of Miquella")
+    st.add_deaths(47)
     ov.render(st, "demo mode")
 
     def picked(name: str) -> None:

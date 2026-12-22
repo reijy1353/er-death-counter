@@ -1,4 +1,4 @@
-"""Counter state: per-boss, session and total deaths, saved to a JSON file."""
+"""Counter state: deaths per boss, playthrough and session, saved to a JSON file."""
 from __future__ import annotations
 
 import json
@@ -7,66 +7,154 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+MAX_NG = 99
+
+
+def run_label(run: int) -> str:
+    """0 -> "NG", 1 -> "NG+1", ..."""
+    return f"NG+{run}" if run else "NG"
+
+
+@dataclass
+class Run:
+    """One playthrough (0 = first game, 1 = NG+1, ...)."""
+
+    boss: str | None = None
+    total: int = 0
+    boss_counts: dict[str, int] = field(default_factory=dict)  # bosses not beaten yet
+    kills: list[tuple[str, int]] = field(default_factory=list)
+
+    @property
+    def boss_total(self) -> int:
+        return sum(n for _, n in self.kills) + sum(self.boss_counts.values())
+
+    @property
+    def other(self) -> int:
+        return self.total - self.boss_total
+
+    def to_dict(self) -> dict:
+        return {"boss": self.boss, "total": self.total, "boss_counts": self.boss_counts,
+                "kills": [list(k) for k in self.kills]}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Run":
+        boss = data.get("boss")
+        run = cls(
+            boss=boss if isinstance(boss, str) else None,
+            total=max(0, int(data.get("total", 0))),
+            boss_counts={str(k): max(0, int(v)) for k, v in (data.get("boss_counts") or {}).items()},
+            kills=[(str(b), max(0, int(n))) for b, n in (data.get("kills") or [])],
+        )
+        run.total = max(run.total, run.boss_total)
+        return run
+
+
 @dataclass
 class CounterState:
-    boss: str | None = None
-    boss_deaths: int = 0
+    """One character: every playthrough, plus this session."""
+
+    runs: dict[int, Run] = field(default_factory=lambda: {0: Run()})
+    run: int = 0  # playthrough being counted now
     session: int = 0
-    total: int = 0
-    boss_counts: dict[str, int] = field(default_factory=dict)  # every boss remembers its count
     custom_bosses: list[str] = field(default_factory=list)  # names typed in (mod bosses)
     game_deaths: int | None = None  # last death count the game reported for this character
+    game_ng: int | None = None  # last NG+ number the game reported
+    old_format: bool = False  # saved before 0.3.0: kills are still in history/<name>.txt
+    has_folder: bool = False  # the history folder was made by us, safe to write into
+    can_undo: bool = False  # last F8 can still be taken back
+
+    @property
+    def active(self) -> Run:
+        return self.runs.setdefault(self.run, Run())
+
+    @property
+    def boss(self) -> str | None:
+        return self.active.boss
+
+    @property
+    def boss_deaths(self) -> int:
+        return self.active.boss_counts.get(self.boss, 0) if self.boss is not None else 0
+
+    @property
+    def total(self) -> int:
+        return sum(r.total for r in self.runs.values())
 
     def add_deaths(self, n: int) -> None:
         """Add n deaths (n can be negative to undo); counters never go below 0."""
-        if self.boss is not None:
-            self.boss_deaths = max(0, self.boss_deaths + n)
-            self.boss_counts[self.boss] = self.boss_deaths
-        self.session = max(0, self.session + n)
-        self.total = max(0, self.total + n)
+        run = self.active
+        if run.boss is not None:
+            run.boss_counts[run.boss] = max(0, self.boss_deaths + n)
+        before = run.total
+        run.total = max(run.total + n, run.boss_total, 0)  # total always covers the boss deaths
+        self.session = max(0, self.session + run.total - before)
 
     def set_boss(self, name: str) -> None:
         """Switch boss; the old boss keeps its count, the new one resumes its own."""
         if name == self.boss:
             return
-        if self.boss is not None:
-            self.boss_counts[self.boss] = self.boss_deaths
-        self.boss = name
-        self.boss_deaths = self.boss_counts.get(name, 0)
+        self.active.boss = name
+        self.active.boss_counts.setdefault(name, 0)
+        self.can_undo = False
 
     def clear_boss(self) -> None:
         """Not at a boss anymore (exploring). The boss keeps its count for later."""
-        if self.boss is not None:
-            self.boss_counts[self.boss] = self.boss_deaths
-        self.boss = None
-        self.boss_deaths = 0
+        self.active.boss = None
 
     def boss_dead(self) -> tuple[str, int] | None:
         """Finish the current boss. Returns (boss, deaths), or None if no boss."""
-        if self.boss is None:
+        run = self.active
+        if run.boss is None:
             return None
-        result = (self.boss, self.boss_deaths)
-        self.boss_counts.pop(self.boss, None)
-        self.boss = None
-        self.boss_deaths = 0
-        return result
+        kill = (run.boss, run.boss_counts.pop(run.boss, 0))
+        run.kills.append(kill)
+        run.boss = None
+        self.can_undo = True
+        return kill
+
+    def undo_kill(self) -> bool:
+        """Take back the last boss_dead(); False if there's nothing to undo."""
+        run = self.active
+        if not self.can_undo or run.boss is not None or not run.kills:
+            return False
+        name, deaths = run.kills.pop()
+        run.boss, run.boss_counts[name] = name, deaths
+        self.can_undo = False
+        return True
+
+    def switch_run(self, run: int) -> None:
+        if run != self.run:
+            self.run = run
+            self.can_undo = False
+
+    def game_ng_is(self, ng: int) -> None:
+        """Follow the game, but only when its number changes: an F6 choice stays."""
+        if ng != self.game_ng:
+            self.game_ng = ng
+            self.switch_run(ng)
+
+    def next_run(self) -> None:
+        """F6: next playthrough, up to one past the last one with a kill, then back to the first."""
+        with_kills = [n for n, r in self.runs.items() if r.kills]
+        with_deaths = [n for n, r in self.runs.items() if r.total]
+        last = max([n + 1 for n in with_kills] + with_deaths + [self.game_ng or 0])
+        self.switch_run(self.run + 1 if self.run < min(last, MAX_NG) else 0)
 
     def add_custom_boss(self, name: str) -> None:
         if name not in self.custom_bosses:
             self.custom_bosses.append(name)
 
     def to_dict(self) -> dict:
-        counts = dict(self.boss_counts)
-        if self.boss is not None:
-            counts[self.boss] = self.boss_deaths
-        return {
-            "boss": self.boss,
-            "boss_deaths": self.boss_deaths,
-            "total": self.total,
-            "boss_counts": counts,
+        data = {
+            "run": self.run,
+            "runs": {str(n): r.to_dict() for n, r in sorted(self.runs.items())},
             "custom_bosses": self.custom_bosses,
             "game_deaths": self.game_deaths,
+            "game_ng": self.game_ng,
+            "has_folder": self.has_folder,
         }
+        if self.old_format:
+            data["old_format"] = True
+        return data
 
     @classmethod
     def load(cls, path: Path) -> "CounterState":
@@ -79,22 +167,22 @@ class CounterState:
     @classmethod
     def from_dict(cls, data: dict) -> "CounterState":
         try:
-            boss = data.get("boss")
-            boss = boss if isinstance(boss, str) else None
-            counts = {
-                str(k): max(0, int(v)) for k, v in (data.get("boss_counts") or {}).items()
-            }
-            custom = [str(n) for n in (data.get("custom_bosses") or [])]
-            boss_deaths = max(0, int(data.get("boss_deaths", 0)))
-            if boss is not None:
-                counts[boss] = boss_deaths
-            else:
-                boss_deaths = 0
-            game_deaths = data.get("game_deaths")
-            return cls(boss=boss, boss_deaths=boss_deaths, session=0,
-                       total=max(0, int(data.get("total", 0))),
-                       boss_counts=counts, custom_bosses=custom,
-                       game_deaths=int(game_deaths) if game_deaths is not None else None)
+            if "runs" in data:
+                runs = {int(n): Run.from_dict(r) for n, r in data["runs"].items()}
+            else:  # before 0.3.0: everything was one playthrough
+                old = dict(data)
+                if isinstance(old.get("boss"), str):
+                    old["boss_counts"] = {**(old.get("boss_counts") or {}),
+                                          old["boss"]: old.get("boss_deaths", 0)}
+                runs = {0: Run.from_dict(old)}
+            game_deaths, game_ng = data.get("game_deaths"), data.get("game_ng")
+            return cls(runs=runs or {0: Run()},
+                       run=max(0, int(data.get("run", 0))),
+                       custom_bosses=[str(n) for n in (data.get("custom_bosses") or [])],
+                       game_deaths=int(game_deaths) if game_deaths is not None else None,
+                       game_ng=int(game_ng) if game_ng is not None else None,
+                       old_format="runs" not in data or bool(data.get("old_format")),
+                       has_folder=bool(data.get("has_folder")))
         except (ValueError, TypeError, AttributeError, OverflowError):
             return cls()
 
@@ -162,6 +250,8 @@ class Store:
             "characters": {n: st.to_dict() for n, st in self.characters.items()},
             "custom_bosses": self.custom_bosses,
         }
+        if self._scratch != CounterState():
+            data["scratch"] = self._scratch.to_dict()
         if self.legacy is not None:
             data["legacy"] = self.legacy.to_dict()
         _write_json(path, data)
@@ -179,6 +269,7 @@ class Store:
             current = data.get("current")
             legacy = CounterState.from_dict(data["legacy"]) if data.get("legacy") else None
             return cls(characters=chars, current=current if current in chars else None,
-                       custom_bosses=custom, legacy=legacy)
+                       custom_bosses=custom, legacy=legacy,
+                       _scratch=CounterState.from_dict(data.get("scratch") or {"runs": {}}))
         except (OSError, ValueError, TypeError, AttributeError):
             return cls()

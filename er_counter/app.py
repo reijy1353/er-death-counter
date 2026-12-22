@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import queue
+import shutil
 import threading
 import time
 import tkinter as tk
@@ -10,18 +11,22 @@ from pathlib import Path
 import keyboard
 
 from .bosses import load_bosses
-from .history import history_path, record_kill
-from .memory import DeathReader, DeathWatcher, eac_running, game_running
+from .history import (folder_name, import_old_kills, move_history, old_history_path,
+                      write_history)
+from .memory import DeathReader, DeathWatcher, NgWatcher, eac_running, game_running
 from .settings import load_settings
-from .state import Store
+from .state import Store, run_label
 from .ui import Overlay
 from .window import foreground_app, should_show
 
 DATA_DIR = Path(__file__).resolve().parent.parent
 STATE_FILE = DATA_DIR / "state.json"
 SETTINGS_FILE = DATA_DIR / "settings.ini"
+HISTORY_DIR = DATA_DIR / "history"
+NO_CHARACTER = "unnamed"  # history folder while no character is known
 
-HOTKEYS = {"f7": "search", "f8": "boss_dead", "f9": "plus", "f10": "minus", "f11": "toggle"}
+HOTKEYS = {"f6": "next_run", "f7": "search", "f8": "boss_dead", "f9": "plus", "f10": "minus",
+           "f11": "toggle"}
 
 STATUS_READING = "Auto: reading game"
 STATUS_WAITING = "Waiting for Elden Ring..."
@@ -65,7 +70,7 @@ VISIBILITY_MS = 250
 
 def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) -> None:
     """Background thread: pushes ("deaths", n), ("status", text), ... events."""
-    reader, watcher = DeathReader(), DeathWatcher()
+    reader, watcher, ng_watcher = DeathReader(), DeathWatcher(), NgWatcher()
     next_check = 0.0
     status = None
     last_reading: list = [None]  # last (character name, game death count) sent
@@ -94,10 +99,14 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) 
             value = reader.read()
             if value is not None:
                 set_status(STATUS_READING)
-                send = reading_to_send(reader.read_name(), value, last_reading[0])
+                name = reader.read_name()
+                send = reading_to_send(name, value, last_reading[0])
                 if send:
                     last_reading[0] = send
                     events.put(("reading", send))  # before deaths: right character
+                ng = ng_watcher.feed(name, value, reader.read_ng())
+                if ng is not None:
+                    events.put(("ng", (name, ng)))  # before deaths: right playthrough
             n = watcher.feed(value)
             if n:
                 events.put(("deaths", n))
@@ -108,6 +117,19 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event) 
             watcher.feed(None)
             set_status(f"Auto error: {err}")
         stop.wait(POLL_SECONDS)
+
+
+def import_old_history(store: Store) -> bool:
+    """Bring characters saved before 0.3.0 over to history folders. True if there were any."""
+    old = [n for n, st in store.characters.items() if st.old_format]
+    if old and STATE_FILE.exists():
+        backup = STATE_FILE.with_name(STATE_FILE.name + ".bak")
+        if not backup.exists():
+            shutil.copy2(STATE_FILE, backup)
+    for name in old:
+        import_old_kills(store.characters[name], old_history_path(HISTORY_DIR, name))
+        write_history(HISTORY_DIR, folder_name(name, list(store.characters)), store.characters[name])
+    return bool(old)
 
 
 def main() -> None:
@@ -124,13 +146,28 @@ def main() -> None:
     overlay = Overlay(root, settings.opacity)
     running = False  # is eldenring.exe open?
     status = STATUS_WAITING
-    pending: dict = {"name": None, "deaths": 0, "game_deaths": None}  # unanswered new character
+    pending: dict = {"name": None, "deaths": 0, "game_deaths": None,
+                     "ng": None}  # unanswered new character
+    save_error: str | None = None  # history files couldn't be written
+
+    def folder(name: str | None) -> str:
+        return folder_name(name, list(store.characters)) if name else NO_CHARACTER
 
     def render() -> None:
-        who = pending["name"] or store.current
-        overlay.render(store.state, f"{who} · {status}" if who else status)
+        parts = [pending["name"]] if pending["name"] else [store.current, run_label(store.state.run)]
+        undo = "Saved! F8 again = undo" if store.state.can_undo and not pending["name"] else None
+        if save_error:
+            parts.append(save_error)
+        elif undo and status == STATUS_READING:
+            parts.append(undo)
+        else:
+            parts += [status, undo]
+        overlay.render(store.state, " · ".join(p for p in parts if p))
 
     def changed() -> None:
+        nonlocal save_error
+        # Counts are safe in state.json even if a .txt can't be written; the next change retries.
+        save_error = run_safely(write_history, HISTORY_DIR, folder(store.current), store.state)
         store.save(STATE_FILE)
         render()
 
@@ -141,13 +178,24 @@ def main() -> None:
             store.state.add_deaths(n)
         changed()
 
+    def switch(name: str) -> None:
+        had_no_character = store.current is None and name not in store.characters
+        store.switch(name)
+        if had_no_character and store.state.has_folder:  # counts made before the name was known
+            run_safely(move_history, HISTORY_DIR, NO_CHARACTER, folder(name))
+        import_old_history(store)
+
     def answered(name: str, renamed_from: str | None) -> None:
         if renamed_from:
+            old_folder = folder(renamed_from)
             store.rename(renamed_from, name)
-        store.switch(name)
+            run_safely(move_history, HISTORY_DIR, old_folder, folder(name))
+        switch(name)
         if pending["game_deaths"]:
             store.state.game_deaths = pending["game_deaths"]
-        n, pending["name"], pending["deaths"] = pending["deaths"], None, 0
+        if pending["ng"] is not None:
+            store.state.game_ng_is(pending["ng"])
+        n, pending["name"], pending["deaths"], pending["ng"] = pending["deaths"], None, 0, None
         if n:
             store.state.add_deaths(n)
         changed()
@@ -163,10 +211,17 @@ def main() -> None:
                                       lambda old: answered(name, old))
                 render()
                 return
-            store.switch(name)
+            switch(name)
         if game_deaths:  # 0 can be a loading screen: don't overwrite the real count
             store.state.game_deaths = game_deaths
         changed()
+
+    def on_ng(name: str, ng: int) -> None:
+        if name == pending["name"]:
+            pending["ng"] = ng
+        elif name == store.current:
+            store.state.game_ng_is(ng)
+            changed()
 
     def pick(name: str | None) -> None:
         if name is None:  # "No boss": exploring, the boss keeps its count
@@ -194,9 +249,13 @@ def main() -> None:
         elif kind == "minus":
             add(-1)
         elif kind == "boss_dead":
-            kill = store.state.boss_dead()
-            if kill:
-                record_kill(history_path(DATA_DIR, store.current or "unnamed"), *kill)
+            if store.state.boss_dead() or store.state.undo_kill():
+                changed()
+        elif kind == "ng":
+            on_ng(*arg)
+        elif kind == "next_run":
+            if overlay.auto_visible:  # F6 in a browser isn't meant for us
+                store.state.next_run()
                 changed()
         elif kind == "search":
             overlay.open_search(store.custom_bosses + bosses, pick)
@@ -229,7 +288,8 @@ def main() -> None:
         keyboard.add_hotkey(key, lambda a=action: events.put((a, None)))
 
     threading.Thread(target=poll_game, args=(events, stop), daemon=True).start()
-    render()
+    run_safely(import_old_history, store)
+    changed()
     root.after(100, pump)
     watch_window()
     try:

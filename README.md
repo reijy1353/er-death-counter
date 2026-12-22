@@ -18,8 +18,9 @@ python -m venv .venv
 
 | Key | Does |
 |-----|------|
+| F6  | Next playthrough: NG, NG+1, ... and back to NG. Only needed if the counter got it wrong (ignored while the box is auto-hidden) |
 | F7  | Search / pick a boss (type, arrows, Enter; Esc cancels). No match = your typed name is used. F7 + Enter right away = No boss (exploring) |
-| F8  | BOSS DEAD: writes `Boss name: deaths` to `history\<character>.txt` (later kills: `Boss name (NG+1): deaths`) |
+| F8  | BOSS DEAD: writes `Boss name: deaths` to the history. F8 again = undo, until you pick another boss |
 | F9  | +1 death (manual) |
 | F10 | -1 death (fix a mistake) |
 | F11 | Hide / show the box (only while the box could be showing) |
@@ -35,13 +36,28 @@ To close it: right-click the box.
 | `opacity` | 0.2 = almost invisible, 1.0 = solid |
 | `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
 
+## History
+
+Each character has a folder in `history`:
+
+| File | What's in it |
+|------|--------------|
+| `game.txt` | Bosses beaten in your first playthrough, with totals at the bottom |
+| `ng1.txt`, `ng2.txt`, ... | Same for NG+1, NG+2, ... Created after the first boss kill there |
+| `totals.txt` | Deaths per playthrough and all together |
+
+- "Boss deaths" includes bosses you haven't beaten yet.
+- The same boss beaten twice in one playthrough shows up as `Boss name (2)`.
+- The files are written from `state.json`, so changes you make in them get overwritten.
+- The playthrough follows the game's NG+ number. This isn't tested in a real NG+ yet.
+
 ## Notes
 
 - If EasyAntiCheat is running, the game memory is never touched; F9/F10 still work.
 - If hotkeys do nothing while the game is focused, run `run.bat` as administrator.
 - Every character (read from the game) has its own counts and history. A new character name asks once: new character, or renamed from an old one?
-- Session resets every launch; total and every boss's count are saved in `state.json`.
-- Switching bosses with F7 keeps each boss's count, so you can come back later. F8 resets that boss.
+- Session resets every launch; everything else is saved in `state.json`.
+- Switching bosses with F7 keeps each boss's count, so you can come back later.
 - Names you type that aren't in the list (mod bosses) are remembered and show up in search.
 - The game reports 0 deaths on loading screens, so on a brand new character the very first death
   isn't auto-counted. Press F9 once.

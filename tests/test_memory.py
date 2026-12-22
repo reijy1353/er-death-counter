@@ -1,4 +1,4 @@
-from er_counter.memory import DeathWatcher, find_pattern
+from er_counter.memory import DeathWatcher, NgWatcher, find_pattern
 
 
 def test_first_value_is_baseline():
@@ -52,3 +52,22 @@ def test_find_pattern_with_wildcards():
 
 def test_find_pattern_missing_returns_minus_one():
     assert find_pattern(b"\x00\x01\x02", "48 8B 05") == -1
+
+
+def test_ng_needs_two_equal_readings_and_is_sent_once():
+    w = NgWatcher()
+    assert [w.feed("gleb", 5, 1) for _ in range(4)] == [None, 1, None, None]
+
+
+def test_ng_zero_on_loading_screens_is_ignored():
+    w = NgWatcher()
+    w.feed("gleb", 5, 1), w.feed("gleb", 5, 1)
+    loading = [w.feed("gleb", 0, 0) for _ in range(5)]
+    after = [w.feed("gleb", 5, 1) for _ in range(3)]
+    assert loading + after == [None] * 8
+
+
+def test_ng_sent_again_for_another_character():
+    w = NgWatcher()
+    w.feed("gleb", 5, 0), w.feed("gleb", 5, 0)
+    assert [w.feed("bagdan", 9, 0) for _ in range(2)] == [None, 0]

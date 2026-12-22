@@ -3,6 +3,16 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.3.0 - 2026-12-22
+
+- Every character has a history folder with one file per playthrough (`game.txt`, `ng1.txt`, ...) and `totals.txt`
+- Boss, other and total deaths at the bottom of each file
+- Follows your NG+ by itself (not tested in a real NG+ yet), F6 switches by hand
+- F8 again right after a kill = undo
+- Boss counts start fresh in every playthrough
+- Your old history moves into `game.txt` on first launch, the old files stay as a backup
+- Fixed: counts made while no character was known were lost on restart
+
 ## 0.2.0 - 2026-12-22
 
 - `settings.ini` for your own settings, created on first launch

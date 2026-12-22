@@ -22,12 +22,13 @@ def test_minus_never_below_zero():
 
 
 def test_boss_dead_returns_line_and_clears():
-    s = CounterState(total=100, session=50)
+    s = CounterState()
+    s.add_deaths(53)
     s.set_boss("Malenia, Blade of Miquella")
-    s.boss_deaths = 47
+    s.add_deaths(47)
     assert s.boss_dead() == ("Malenia, Blade of Miquella", 47)
     assert s.boss is None and s.boss_deaths == 0
-    assert (s.session, s.total) == (50, 100)
+    assert (s.session, s.total) == (100, 100)
 
 
 def test_boss_dead_without_boss_returns_none():
@@ -141,3 +142,74 @@ def test_load_corrupt_file_gives_zeros(tmp_path):
     p.write_text("{not json", encoding="utf-8")
     s = CounterState.load(p)
     assert (s.boss, s.boss_deaths, s.session, s.total) == (None, 0, 0, 0)
+
+
+def test_undo_brings_the_boss_back():
+    s = CounterState()
+    assert s.undo_kill() is False
+    s.set_boss("Malenia")
+    s.add_deaths(47)
+    s.boss_dead()
+    assert s.can_undo and s.undo_kill()
+    assert (s.boss, s.boss_deaths, s.total, s.active.kills) == ("Malenia", 47, 47, [])
+    assert s.boss_dead() == ("Malenia", 47)  # undone by accident: F8 saves it again
+
+
+def test_no_undo_after_picking_another_boss():
+    s = CounterState()
+    s.set_boss("Malenia")
+    s.boss_dead()
+    s.set_boss("Radahn")
+    s.clear_boss()
+    assert not s.can_undo and s.undo_kill() is False
+
+
+def test_boss_and_other_always_add_up():
+    s = CounterState()
+    s.add_deaths(1)
+    s.set_boss("Malenia")
+    s.add_deaths(2)
+    s.clear_boss()
+    s.add_deaths(-1)
+    s.add_deaths(-1)  # only boss deaths left: nothing to take away while exploring
+    assert (s.active.boss_total, s.active.other, s.total, s.session) == (2, 0, 2, 2)
+
+
+def test_each_playthrough_counts_from_zero():
+    s = CounterState()
+    s.set_boss("Margit")
+    s.add_deaths(9)
+    s.game_ng_is(1)
+    assert (s.run, s.boss, s.boss_deaths, s.total) == (1, None, 0, 9)
+    s.set_boss("Margit")
+    s.add_deaths(1)
+    assert (s.boss_deaths, s.total) == (1, 10)
+
+
+def test_f6_choice_stays_until_the_game_number_changes(tmp_path):
+    s = CounterState()
+    s.set_boss("Margit")
+    s.boss_dead()
+    s.game_ng_is(0)
+    s.next_run()
+    s.game_ng_is(0)
+    assert s.run == 1
+    s.save(tmp_path / "s.json")
+    s = CounterState.load(tmp_path / "s.json")  # restart
+    s.game_ng_is(0)
+    assert s.run == 1
+    s.game_ng_is(2)
+    assert s.run == 2
+
+
+def test_f6_goes_one_past_the_last_kill_and_wraps():
+    s = CounterState()
+    s.next_run()
+    assert s.run == 0  # no kills yet: nowhere to go
+    s.set_boss("Margit")
+    s.boss_dead()
+    seen = []
+    for _ in range(3):
+        s.next_run()
+        seen.append(s.run)
+    assert seen == [1, 0, 1]
