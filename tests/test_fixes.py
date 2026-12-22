@@ -1,4 +1,5 @@
 """Tests for the final-review fixes."""
+import os
 import sys
 import types
 
@@ -127,6 +128,6 @@ def test_reading_not_sent_twice_or_without_name():
 
 # --- Important #5: only one copy may run ---------------------------------------
 def test_single_instance_second_acquire_fails():
-    first = single_instance("Local\\er_death_counter_test")
-    assert first is not None
-    assert single_instance("Local\\er_death_counter_test") is None
+    name = f"Local\\er_death_counter_test_{os.getpid()}"  # tests may run side by side
+    assert single_instance(name) is not None
+    assert single_instance(name) is None
