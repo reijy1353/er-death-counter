@@ -23,7 +23,7 @@ You don't have to press anything:
 - You leave: he keeps his count.
 - You win: the kill is saved. F8 = undo.
 
-If a kill isn't saved, press F8. Two-phase bosses, co-op and fights with several bosses aren't tested yet.
+If a kill isn't saved, press F8. Two-phase bosses and beating several bosses at once aren't tested yet.
 
 ## Hotkeys
 

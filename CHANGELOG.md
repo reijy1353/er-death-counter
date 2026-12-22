@@ -3,6 +3,11 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.5.1 - 2026-12-22
+
+- Fixed: in co-op, if you were down when your friend beat the boss, that death counted as "Other". Now it counts for the boss
+- Tested in co-op. Two-phase bosses and beating several bosses at once still aren't
+
 ## 0.5.0 - 2026-12-22
 
 - Every start makes a backup of your counts and history in the `backups` folder, if something changed

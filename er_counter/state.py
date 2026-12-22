@@ -97,6 +97,16 @@ class CounterState:
         run.total = max(run.total + n, run.boss_total, 0)  # total always covers the boss deaths
         self.session = max(0, self.session + run.total - before)
 
+    def late_deaths(self, n: int, boss: str | None) -> None:
+        """Deaths from a fight that's already over: your friend won it while you were down."""
+        run = self.active
+        if self.can_undo and run.kills and run.kills[-1][0] == boss:
+            run.kills[-1] = (boss, run.kills[-1][1] + n)
+            run.total += n
+            self.session += n
+        else:
+            self.add_deaths(n, in_fight=boss is not None and run.boss == boss)
+
     def set_boss(self, name: str) -> None:
         """Switch boss; the old boss keeps its count, the new one resumes its own."""
         if name == self.boss:

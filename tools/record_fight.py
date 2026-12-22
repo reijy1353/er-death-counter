@@ -129,7 +129,7 @@ def flipped(old: bytes, new: bytes, group: int) -> list[str]:
 def record(game: Game, log) -> None:
     log("start", game.snapshot())
     log("flag check", {n: game.flag(f) for f, n in KNOWN_FLAGS.items()})
-    last, blocks, next_alive = None, {}, 0.0
+    last, last_error, blocks, next_alive = None, None, {}, 0.0
     while True:
         now = time.monotonic()
         if now >= next_alive:
@@ -151,9 +151,9 @@ def record(game: Game, log) -> None:
                     log("flags", flipped(old, new, group))
                 blocks[group] = new or old
         except Exception as e:  # loading screens move things around
-            if last != str(e):
-                last = str(e)
-                log("read error", last)
+            if last_error != type(e):
+                last_error = type(e)
+                log("read error", str(e))
         time.sleep(0.1)
 
 
