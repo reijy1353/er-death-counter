@@ -22,6 +22,7 @@ You don't have to press anything:
 - You die in the fight: +1 for the boss. Deaths outside the fight are "Other deaths".
 - You leave: he keeps his count.
 - You win: the kill is saved. F8 = undo.
+- Co-op: if your friend wins while you're down, that try was a win, so your death goes to "Other deaths".
 
 If a kill isn't saved, press F8. Two-phase bosses and beating several bosses at once aren't tested yet.
 

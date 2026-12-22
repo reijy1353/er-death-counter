@@ -15,7 +15,6 @@ FE_MAN, MSG_REPO, FLAG_MAN = "CSFeManImp", "MsgRepositoryImp", "CSFD4VirtualMemo
 CHUNK, OVERLAP = 16 * 1024 * 1024, 64
 
 GDM_FIGHT, GDM_ENTITY = 0xC0, 0xC8
-HP_OFFSET = 0x84
 BARS_OFFSET, BAR_SIZE, BAR_COUNT = 0x5BF0, 0x20, 3
 NPC_NAMES = 18  # text category
 FLAGS_PER_GROUP = 1000
@@ -84,15 +83,16 @@ class BossReader:
         data = self._pm.read_bytes(gdm + GDM_FIGHT, GDM_ENTITY + 4 - GDM_FIGHT)
         fight = data[0] == 1
         entity = struct.unpack_from("<I", data, GDM_ENTITY - GDM_FIGHT)[0]
-        fe = self._ptr(self._slots[FE_MAN])  # 0 on loading screens
-        hp = self._pm.read_uint(fe + HP_OFFSET) if fe else None
         if not fight:
-            return Snapshot(False, hp=hp)
+            return Snapshot(False)
         group = entity // FLAGS_PER_GROUP if entity else group
         flags = self._flag_block(group) if group is not None else None
-        return Snapshot(True, entity, self._bars(fe) if fe else (), group, flags, hp)
+        return Snapshot(True, entity, self._bars(), group, flags)
 
-    def _bars(self, fe: int) -> tuple[int, ...]:
+    def _bars(self) -> tuple[int, ...]:
+        fe = self._ptr(self._slots[FE_MAN])
+        if not fe:
+            return ()  # loading screen
         data = self._pm.read_bytes(fe + BARS_OFFSET, BAR_SIZE * BAR_COUNT)
         ids = [struct.unpack_from("<i", data, i * BAR_SIZE)[0] for i in range(BAR_COUNT)]
         return tuple(i for i in ids if i > 0)

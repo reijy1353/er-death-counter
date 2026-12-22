@@ -91,14 +91,7 @@ def test_not_ready_until_the_objects_exist(mem):
 
 
 def test_no_fight(reader):
-    assert reader.snapshot(GDM, None) == Snapshot(False, hp=0)
-
-
-def test_your_hp(mem, reader):
-    mem.u32(FE + 0x84, 1100)
-    assert reader.snapshot(GDM, None).hp == 1100
-    mem.u64(BASE + 0x3000, 0)  # loading screen
-    assert reader.snapshot(GDM, None).hp is None
+    assert reader.snapshot(GDM, None) == Snapshot(False)
 
 
 def test_fight(mem, reader):

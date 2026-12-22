@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 from er_counter.fights import FightWatcher, Snapshot
 
 OFF, ON = b"\0\0", b"\0\x80"
@@ -88,30 +86,3 @@ def test_in_fight():
 
 def test_game_closed_mid_fight():
     assert run([(0, there(CAVALRY)), (1, None), (2, None)]) == [("start", CAVALRY), ("end",)]
-
-
-def hp(snap, value):
-    return replace(snap, hp=value)
-
-
-def test_down_in_a_fight_until_you_are_back_up():
-    w = FightWatcher()
-    seen = []
-    for t, s in [(0, hp(there(CAVALRY), 900)), (134, hp(there(CAVALRY), 0)),
-                 (144, hp(gone(ON), 0)),  # your friend wins
-                 (212, hp(NO_FIGHT, 0)), (213, hp(NO_FIGHT, None)), (214, hp(NO_FIGHT, 0)),
-                 (215, hp(NO_FIGHT, 1100))]:
-        w.feed(s, t)
-        seen.append(w.died_to_boss)
-    assert seen == [False, True, True, True, True, True, False]
-
-
-def test_down_outside_a_fight_or_after_the_win_is_not_the_boss():
-    w = FightWatcher()
-    w.feed(hp(NO_FIGHT, 900), 0)
-    w.feed(hp(NO_FIGHT, 0), 1)
-    assert not w.died_to_boss
-    w.feed(hp(there(CAVALRY), 900), 10)
-    w.feed(hp(gone(ON), 900), 20)
-    w.feed(hp(gone(ON), 0), 25)
-    assert not w.died_to_boss

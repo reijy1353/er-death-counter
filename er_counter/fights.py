@@ -16,7 +16,6 @@ class Snapshot:
     bars: tuple[int, ...] = ()  # name ids on the health bars
     group: int | None = None  # which block of flags was read (entity // 1000)
     flags: bytes | None = None
-    hp: int | None = None  # yours, None = can't tell (loading screen)
 
 
 def turned_on(old: bytes | None, new: bytes | None) -> bool:
@@ -36,21 +35,12 @@ class FightWatcher:
         self._since = 0.0
         self._ended = self._flag_time = float("-inf")
         self._flags: tuple[int | None, bytes | None] = (None, None)
-        self._alive = False
-        self.died_to_boss = False  # you're down from a boss fight, until you're back up
 
     def in_fight(self, now: float) -> bool:
         return self._phase in ("fight", "gone") or now - self._ended <= DEATH_GRACE
 
     def feed(self, snap: Snapshot | None, now: float) -> list[tuple]:
         """Events: ("start", id or None), ("rename", id), ("won",), ("end",)."""
-        # In co-op the game counts your death when you respawn, which can be long after the fight.
-        if snap is not None and snap.hp is not None:
-            if snap.hp > 0:
-                self.died_to_boss = False
-            elif self._alive and self._phase in ("fight", "gone"):
-                self.died_to_boss = True
-            self._alive = snap.hp > 0
         if snap is None or not snap.fight:
             was_fighting = self._phase in ("fight", "gone")
             self._phase, self.group, self._flags = "none", None, (None, None)

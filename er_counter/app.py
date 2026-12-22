@@ -37,7 +37,7 @@ STATUS_NO_BOSSES = "Auto: deaths only, pick bosses with F7"
 STATUS_WAITING = "Waiting for Elden Ring..."
 STATUS_EAC = "EAC detected - manual mode (F9/F10)"
 STATUS_UNSUPPORTED = "Game version not supported - manual mode (F9/F10)"
-WAIT_FOR_CHARACTER = {"deaths", "other_deaths", "late_deaths", "plus", "minus", "ng", "fight_start", "fight_rename",
+WAIT_FOR_CHARACTER = {"deaths", "other_deaths", "plus", "minus", "ng", "fight_start", "fight_rename",
                       "fight_won", "fight_end"}
 MUTEX_NAME = "Local\\er_death_counter"
 
@@ -91,13 +91,13 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
             status = text
             events.put(("status", text))
 
-    def read_fight(now: float) -> tuple[list, list, str]:
-        """(events to send before the deaths, events to send after, what a death now counts as)"""
-        before, late = fights.in_fight(now), fights.died_to_boss
+    def read_fight(now: float) -> tuple[list, list, bool]:
+        """(events to send before the deaths, events to send after, was this death in a fight?)"""
+        before = fights.in_fight(now)
         try:
             snap = reader.read_fight(fights.group)
         except Exception:
-            return [], [], death_kind(before, late)  # one bad read, e.g. while loading: keep things as they are
+            return [], [], before  # one bad read, e.g. while loading: keep things as they are
         found = fights.feed(snap, now)
         first, later = [], []
         for kind, *arg in found:
@@ -106,10 +106,7 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
                 first.append(("fight_" + kind, (arg[0], name)))
             else:
                 later.append(("fight_" + kind, None))
-        return first, later, death_kind(before or fights.in_fight(now), late or fights.died_to_boss)
-
-    def death_kind(in_fight: bool, late: bool) -> str:
-        return "deaths" if in_fight else "late_deaths" if late else "other_deaths"
+        return first, later, before or fights.in_fight(now)
 
     def tick() -> None:
         nonlocal next_check
@@ -138,14 +135,14 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
                 ng = ng_watcher.feed(name, value, reader.read_ng())
                 if ng is not None:
                     events.put(("ng", (name, ng)))  # before deaths: right playthrough
-            first, later, kind = read_fight(now) if auto_boss else ([], [], "deaths")
+            first, later, in_fight = read_fight(now) if auto_boss else ([], [], True)
             n = watcher.feed(value)
             for event in first:
                 events.put(event)
             if n:
                 # Without boss detection every death goes to the boss on the box, like before.
                 known = auto_boss and reader.boss_reader() is not None
-                events.put((kind if known else "deaths", n))
+                events.put(("other_deaths" if known and not in_fight else "deaths", n))
             for event in later:
                 events.put(event)
 
@@ -304,9 +301,6 @@ def main() -> None:
             add(int(arg))
         elif kind == "other_deaths":
             add(int(arg), in_fight=False)
-        elif kind == "late_deaths":
-            store.state.late_deaths(int(arg), fight["name"])
-            changed()
         elif kind.startswith("fight_"):
             on_fight(kind, arg)
         elif kind == "reading":

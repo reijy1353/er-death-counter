@@ -241,13 +241,8 @@ def test_failed_backup_is_shown_and_counting_goes_on(play, tmp_path):
 
 
 def test_friend_wins_while_you_are_down(play, tmp_path):
+    """On purpose: the team won that try. Co-op counts your death only later, when you respawn."""
     play(GLEB + [("fight_start", (1, "Beastman")), ("deaths", 5), ("fight_won", None),
-                 ("late_deaths", 1), ("other_deaths", 1)])
+                 ("other_deaths", 1)])
     assert game_txt(tmp_path) == (
-        "Beastman: 6\n\nBoss deaths: 6\nOther deaths: 1\nTotal deaths: 7\n")
-
-
-def test_friend_wins_while_you_are_down_then_undo(play, tmp_path):
-    play(GLEB + [("fight_start", (1, "Beastman")), ("fight_won", None), ("boss_dead", None),
-                 ("late_deaths", 1), ("boss_dead", None)])
-    assert game_txt(tmp_path).startswith("Beastman: 1\n")
+        "Beastman: 5\n\nBoss deaths: 5\nOther deaths: 1\nTotal deaths: 6\n")
