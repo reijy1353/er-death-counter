@@ -14,6 +14,7 @@ from .themes import BG, DIM, TEXT
 from .ui import FG, SELECT, Overlay
 
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / "settings.ini"
+ICON_FILE = SETTINGS_FILE.with_name("extras") / "icon.ico"
 ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color")
 NAMES = {"one_line": "one line", "two_lines": "two lines", "faint": "always faint",
          "glow": "faint + glow", "hidden": "hidden until you die"}
@@ -31,6 +32,13 @@ def keep_in_front(window: tk.Toplevel, owner: tk.Tk) -> None:
     window.lift()
 
 
+def set_icon(root: tk.Tk, path: Path = ICON_FILE) -> None:
+    try:
+        root.iconbitmap(str(path))
+    except tk.TclError:
+        pass  # no icon file: the default one is fine
+
+
 class SettingsWindow:
     def __init__(self, root: tk.Tk, path: Path) -> None:
         self.root, self.path = root, path
@@ -41,6 +49,7 @@ class SettingsWindow:
             self.colors.append(self.settings.color)  # your own code from the file
         font = ui_font()
         root.title("ER Death Counter settings")
+        set_icon(root)
         root.configure(bg=BG)
         root.resizable(False, False)
 
@@ -197,6 +206,8 @@ class SettingsWindow:
 
 
 def main() -> None:
+    # without its own id the taskbar shows Python's icon
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("er-death-counter.settings")
     root = tk.Tk()
     SettingsWindow(root, SETTINGS_FILE)
     root.focus_force()

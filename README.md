@@ -1,3 +1,5 @@
+<img src="extras/icon.png" width="128" alt="Gold skull with tally marks on its forehead">
+
 # ER Death Counter
 
 Small box (or just text) on top of the game that counts Elden Ring deaths: per boss, this session, and total.

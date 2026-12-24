@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3d09a"/><stop offset="1" stop-color="#a48c50"/></linearGradient>
+    <radialGradient id="back" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="#2a2416"/><stop offset="1" stop-color="#0d0c0a"/></radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="48" fill="#0d0c0a"/>
+  <g transform="translate(128 128) scale(1.32) translate(-128 -129.500)">
+    <path d="M128 48 C84 48 58 78 58 116 C58 134 65 147 74 155 C79 160 81 164 81 170 L81 175 C81 181 86 185 92 185 L97 185 L97 202 C97 207 101 211 106 211 L150 211 C155 211 159 207 159 202 L159 185 L164 185 C170 185 175 181 175 175 L175 170 C175 164 177 160 182 155 C191 147 198 134 198 116 C198 78 172 48 128 48 Z" fill="url(#gold)"/>
+    <g fill="#0d0c0a"><path d="M76 126 C77 113 91 110 104 116 C115 121 119 131 114 142 C109 152 91 154 83 146 C78 141 75 134 76 126 Z"/><path d="M76 126 C77 113 91 110 104 116 C115 121 119 131 114 142 C109 152 91 154 83 146 C78 141 75 134 76 126 Z" transform="matrix(-1 0 0 1 256 0)"/><path d="M128 147 L117 167 C116 172 123 173 128 168 C133 173 140 172 139 167 Z"/></g>
+    <path d="M118 192V212M138 192V212" stroke="#0d0c0a" stroke-width="7"/>
+  </g>
+</svg>
