@@ -3,13 +3,14 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
-## 0.7.0 - not released yet
+## 0.7.0 - 2026-12-24
 
 - `play.bat` starts the counter and the game together. The first time it asks what you start the game with (your mod's launcher)
 - If the launcher is gone, for example after a mod update, it asks again
 - Desktop shortcut: offered the first time, or with "Add to desktop" in `settings.bat`
 - `settings.bat` has a "Game" row to change the launcher
 - The counter has an icon
+- If you made your own `play.bat`, updating with git replaces it
 
 ## 0.6.0 - 2026-12-24
 
