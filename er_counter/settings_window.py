@@ -1,0 +1,204 @@
+"""The window settings.bat opens: scroll through the looks, see them live, save.
+Run with: python -m er_counter.settings_window"""
+from __future__ import annotations
+
+import ctypes
+import tkinter as tk
+from pathlib import Path
+
+from .fonts import ui_font
+from .settings import (COLORS, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACITY, MODES, THEMES,
+                       color_code, load_settings, save_settings)
+from .state import CounterState
+from .themes import BG, DIM, TEXT
+from .ui import FG, SELECT, Overlay
+
+SETTINGS_FILE = Path(__file__).resolve().parent.parent / "settings.ini"
+ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color")
+NAMES = {"one_line": "one line", "two_lines": "two lines", "faint": "always faint",
+         "glow": "faint + glow", "hidden": "hidden until you die"}
+STEP = 0.05
+WIDTH, HEIGHT = 420, 130  # the preview's backdrop
+
+
+
+def keep_in_front(window: tk.Toplevel, owner: tk.Tk) -> None:
+    """window stays right in front of owner and minimizes with it. tkinter has transient() for
+    this, but it does nothing for windows without a title bar."""
+    set_long = ctypes.windll.user32.SetWindowLongPtrW
+    set_long.restype, set_long.argtypes = ctypes.c_void_p, (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p)
+    set_long(int(window.wm_frame(), 16), -8, int(owner.wm_frame(), 16))  # -8 = GWLP_HWNDPARENT
+    window.lift()
+
+
+class SettingsWindow:
+    def __init__(self, root: tk.Tk, path: Path) -> None:
+        self.root, self.path = root, path
+        self.settings = load_settings(path)
+        self.row = "Theme"
+        self.colors = list(COLORS)
+        if self.settings.color not in self.colors:
+            self.colors.append(self.settings.color)  # your own code from the file
+        font = ui_font()
+        root.title("ER Death Counter settings")
+        root.configure(bg=BG)
+        root.resizable(False, False)
+
+        self.backdrop = tk.Canvas(root, width=WIDTH, height=HEIGHT, highlightthickness=0)
+        self.backdrop.pack(padx=16, pady=(16, 10))
+        for i, color in enumerate(("#1c2016", "#5d6b3a", "#c9c6a8")):  # cave, grass, sky
+            self.backdrop.create_rectangle(i * WIDTH / 3, 0, (i + 1) * WIDTH / 3, HEIGHT,
+                                           fill=color, outline="")
+
+        self.row_widgets: dict[str, list[tk.Label]] = {}
+        self.value_labels: dict[str, tk.Label] = {}
+        table = tk.Frame(root, bg=BG)
+        table.pack(fill="x", padx=16)
+        table.columnconfigure(2, weight=1)
+        for y, row in enumerate(ROWS):
+            name = tk.Label(table, text=row, anchor="w", width=12, font=(font, 12))
+            left = tk.Label(table, text="◄", font=("Segoe UI", 11), padx=8, cursor="hand2")
+            value = tk.Label(table, font=(font, 12))
+            right = tk.Label(table, text="►", font=("Segoe UI", 11), padx=8, cursor="hand2")
+            for x, widget in enumerate((name, left, value, right)):
+                widget.grid(row=y, column=x, sticky="nsew", ipady=3)
+            for widget, delta in ((name, 0), (left, -1), (value, 0), (right, 1)):
+                widget.bind("<Button-1>", lambda e, r=row, d=delta: self.click(r, d))
+            self.row_widgets[row] = [name, left, value, right]
+            self.value_labels[row] = value
+
+        buttons = tk.Frame(root, bg=BG)
+        buttons.pack(pady=(12, 4))
+        for text, command in (("Fake death", self.fake_death), ("Save", self.save)):
+            tk.Button(buttons, text=text, command=command, font=(font, 11), bg=SELECT, fg=TEXT,
+                      activebackground=FG, activeforeground=BG, relief="flat", padx=16,
+                      takefocus=False).pack(side="left", padx=8)
+        self.status = tk.Label(root, bg=BG, fg=DIM, font=(font, 9), wraplength=WIDTH)
+        self.status.pack(pady=(0, 12))
+
+        self.state = CounterState()
+        self.state.set_boss("Tree Sentinel")
+        self.state.add_deaths(40)
+        window = tk.Toplevel(root)
+        self.preview = Overlay(window, self.settings, preview=True)
+        window.attributes("-topmost", False)  # above this window, not above everything
+        window.bind("<Button-1>", lambda e: root.focus_force())
+
+        for key, action in (("<Up>", lambda: self.move(-1)), ("<Down>", lambda: self.move(1)),
+                            ("<Left>", lambda: self.change(-1)), ("<Right>", lambda: self.change(1)),
+                            ("<Return>", self.save), ("<Escape>", root.destroy)):
+            root.bind(key, lambda e, a=action: a())
+        root.bind("<Configure>", lambda e: self._place_preview())
+        self._help()
+        self._show()
+        self.preview.render(self.state, "preview")
+        root.update_idletasks()
+        self._own_preview()
+        if self.settings.quiet_mode == "hidden":
+            self.preview.glow()
+
+    # --- what the rows do --------------------------------------------------
+    def _enabled(self, row: str) -> bool:
+        """Rows that would change nothing on this theme are greyed out."""
+        quiet = self.settings.theme == "quiet"
+        if row in ("Look", "Behaviour"):
+            return quiet
+        return not (row == "Strength" and quiet and self.settings.quiet_mode == "hidden")
+
+    def _option(self, row: str) -> tuple[str, tuple[str, ...]]:
+        """(name in Settings, everything you can pick)"""
+        return {"Theme": ("theme", THEMES), "Look": ("quiet_look", LOOKS),
+                "Behaviour": ("quiet_mode", MODES), "Color": ("color", tuple(self.colors))}[row]
+
+    def _strength(self) -> tuple[str, float]:
+        """(name in Settings, lowest value)"""
+        if self.settings.theme == "quiet":
+            return "quiet_opacity", MIN_QUIET_OPACITY
+        return "opacity", MIN_OPACITY
+
+    def move(self, delta: int) -> None:
+        step = 1 if delta > 0 else -1
+        for _ in range(abs(delta)):
+            i = ROWS.index(self.row) + step
+            while not self._enabled(ROWS[i % len(ROWS)]):
+                i += step
+            self.row = ROWS[i % len(ROWS)]
+        self._show()
+
+    def change(self, delta: int) -> None:
+        if self.row == "Strength":
+            name, low = self._strength()
+            value = round(getattr(self.settings, name) + delta * STEP, 2)
+            setattr(self.settings, name, max(low, min(MAX_OPACITY, value)))
+        else:
+            name, options = self._option(self.row)
+            i = options.index(getattr(self.settings, name)) + delta
+            setattr(self.settings, name, options[i % len(options)])
+        self._help()
+        self._show()
+        self.preview.apply(self.settings)
+        self._own_preview()
+        if self.row == "Behaviour" or self.settings.quiet_mode == "hidden":
+            self.preview.glow()  # show what it does; hidden would be an empty preview
+        self._place_preview()
+
+    def click(self, row: str, delta: int) -> None:
+        if not self._enabled(row):
+            return
+        self.row = row
+        if delta:
+            self.change(delta)
+        else:
+            self._show()
+
+    def fake_death(self) -> None:
+        self.state.add_deaths(1)
+        self.preview.render(self.state, "preview")
+        self.preview.glow()
+        self._place_preview()
+
+    def save(self) -> None:
+        try:
+            save_settings(self.path, self.settings)
+        except OSError as e:
+            self.status.config(text=f"Couldn't save: {e}", fg=color_code("red"))
+        else:
+            self.status.config(text="Saved! The counter changes by itself.", fg=FG)
+
+    # --- display -----------------------------------------------------------
+    def _help(self) -> None:
+        self.status.config(text="Arrows = choose  ·  Enter = save  ·  Esc = close", fg=DIM)
+
+    def _show(self) -> None:
+        for row in ROWS:
+            if row == "Strength":
+                text = f"{getattr(self.settings, self._strength()[0]):.2f}"
+            else:
+                value = getattr(self.settings, self._option(row)[0])
+                text = NAMES.get(value, value)
+            self.value_labels[row].config(text=text)
+            color = (FG if row == self.row else TEXT) if self._enabled(row) else SELECT
+            for widget in self.row_widgets[row]:
+                widget.config(fg=color, bg="#1f1b12" if row == self.row else BG)
+
+    def _place_preview(self) -> None:
+        """Middle of the backdrop."""
+        window = self.preview.root
+        window.update_idletasks()
+        x = self.backdrop.winfo_rootx() + (WIDTH - window.winfo_reqwidth()) // 2
+        y = self.backdrop.winfo_rooty() + (HEIGHT - window.winfo_reqheight()) // 2
+        window.geometry(f"+{x}+{y}")
+
+    def _own_preview(self) -> None:
+        keep_in_front(self.preview.root, self.root)
+
+
+def main() -> None:
+    root = tk.Tk()
+    SettingsWindow(root, SETTINGS_FILE)
+    root.focus_force()
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

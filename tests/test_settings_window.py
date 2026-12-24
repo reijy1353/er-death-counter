@@ -1,0 +1,174 @@
+import ctypes
+import tkinter as tk
+
+import pytest
+
+from er_counter import settings_window
+from er_counter.settings import Settings, load_settings, save_settings
+from er_counter.settings_window import SettingsWindow
+
+
+@pytest.fixture
+def open_window(tmp_path):
+    root = tk.Tk()
+
+    def build(**settings):
+        path = tmp_path / "settings.ini"
+        save_settings(path, Settings(**settings))
+        window = SettingsWindow(root, path)
+        root.update()
+        return window
+    yield build
+    root.destroy()
+
+
+def go_to(window, row):
+    for _ in range(5):
+        if window.row == row:
+            return
+        window.move(1)
+    raise AssertionError(row)
+
+
+def values(window, row, delta, times):
+    go_to(window, row)
+    seen = []
+    for _ in range(times):
+        window.change(delta)
+        seen.append(window.value_labels[row].cget("text"))
+    return seen
+
+
+def test_rows_wrap_around(open_window):
+    window = open_window(theme="quiet")
+    seen = []
+    for _ in range(6):
+        seen.append(window.row)
+        window.move(1)
+    assert seen == ["Theme", "Look", "Behaviour", "Strength", "Color", "Theme"]
+    window.move(-2)
+    assert window.row == "Color"
+
+
+def test_values_wrap_around(open_window):
+    window = open_window(theme="quiet")
+    assert values(window, "Look", 1, 3) == ["number", "one line", "two lines"]
+    assert values(window, "Color", -1, 4) == ["blue", "red", "white", "gold"]
+    assert window.settings == Settings(theme="quiet")
+
+
+def test_strength_stops_at_its_limits(open_window):
+    window = open_window(theme="quiet", quiet_opacity=0.2)
+    assert values(window, "Strength", -1, 3) == ["0.15", "0.10", "0.10"]
+    assert (window.settings.quiet_opacity, window.settings.opacity) == (0.10, 0.70)
+
+
+def test_strength_is_the_opacity_on_the_box(open_window):
+    window = open_window(opacity=0.9)
+    assert values(window, "Strength", 1, 3) == ["0.95", "1.00", "1.00"]
+    assert (window.settings.quiet_opacity, window.settings.opacity) == (0.35, 1.0)
+
+
+@pytest.mark.parametrize("settings, rows", [
+    (dict(theme="box"), ["Theme", "Strength", "Color"]),
+    (dict(theme="quiet", quiet_mode="hidden"), ["Theme", "Look", "Behaviour", "Color"]),
+])
+def test_rows_that_do_nothing_are_skipped(open_window, settings, rows):
+    window = open_window(**settings)
+    seen = []
+    for _ in rows:
+        seen.append(window.row)
+        window.move(1)
+    assert seen == rows
+    assert window.row == "Theme"
+
+
+def test_clicking_a_greyed_out_row_does_nothing(open_window):
+    window = open_window()
+    window.click("Look", 1)
+    assert window.settings == Settings()
+    window.click("Color", 1)
+    assert window.settings == Settings(color="white")
+    assert window.row == "Color"
+
+
+def test_your_own_color_stays_in_the_list(open_window):
+    window = open_window(color="#123456")
+    assert values(window, "Color", 1, 5) == ["gold", "white", "red", "blue", "#123456"]
+
+
+def test_only_save_writes(open_window, tmp_path):
+    window = open_window()
+    window.change(1)
+    assert load_settings(tmp_path / "settings.ini") == Settings()
+    window.save()
+    assert load_settings(tmp_path / "settings.ini") == Settings(theme="quiet")
+    assert "Saved!" in window.status.cget("text")
+    window.change(1)
+    assert "Saved!" not in window.status.cget("text")
+
+
+def test_save_error_is_shown(open_window, monkeypatch):
+    def locked(*a):
+        raise PermissionError("in use")
+    monkeypatch.setattr(settings_window, "save_settings", locked)
+    window = open_window()
+    window.save()
+    assert "in use" in window.status.cget("text")
+
+
+def test_preview_follows_the_settings(open_window):
+    window = open_window()
+    window.change(1)
+    assert window.preview.settings == Settings(theme="quiet")
+    before = window.preview.quiet.bottom.cget("text")
+    window.fake_death()
+    assert window.preview.quiet.bottom.cget("text") != before
+    assert float(window.preview.root.attributes("-alpha")) == pytest.approx(0.95, abs=0.01)
+
+
+def test_hidden_still_shows_something_in_the_preview(open_window):
+    window = open_window(theme="quiet", quiet_mode="hidden")
+    assert float(window.preview.root.attributes("-alpha")) > 0.9
+
+
+def test_preview_sits_inside_the_window_and_moves_with_it(open_window):
+    window = open_window()
+    for place in ("+200+150", "+420+260"):
+        window.root.geometry(place)
+        window.root.update()
+        window.root.update()
+        p, b = window.preview.root, window.backdrop
+        assert b.winfo_rootx() <= p.winfo_x()
+        assert p.winfo_x() + p.winfo_width() <= b.winfo_rootx() + b.winfo_width()
+        assert b.winfo_rooty() <= p.winfo_y()
+        assert p.winfo_y() + p.winfo_height() <= b.winfo_rooty() + b.winfo_height()
+
+
+def test_keys(open_window, tmp_path):
+    window = open_window()
+    window.root.focus_force()
+    for key in ("<Right>", "<Down>", "<Left>", "<Return>"):
+        window.root.event_generate(key)
+        window.root.update()
+    assert load_settings(tmp_path / "settings.ini") == Settings(theme="quiet", quiet_look="one_line")
+
+
+def higher(a, b):
+    """Which of the two windows is in front of the other one on screen?"""
+    get = ctypes.windll.user32.GetWindow
+    get.restype, get.argtypes = ctypes.c_void_p, (ctypes.c_void_p, ctypes.c_uint)
+    handles = {int(w.wm_frame(), 16): w for w in (a, b)}
+    current = get(int(a.wm_frame(), 16), 0)  # 0 = the window at the very top
+    while current not in handles:
+        current = get(current, 2)  # 2 = the next one below
+    return handles[current]
+
+
+def test_preview_is_in_front_of_the_window(open_window):
+    window = open_window()
+    for action in (lambda: None, window.root.lift, lambda: window.change(1),
+                   window.root.focus_force, lambda: window.change(1)):
+        action()
+        window.root.update()
+        assert higher(window.root, window.preview.root) is window.preview.root
