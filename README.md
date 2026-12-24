@@ -7,7 +7,16 @@ Deaths, bosses and kills are read automatically from the game (offline / EasyAnt
 
 ## Run
 
-Double-click `run.bat`. Drag the box with the mouse to move it.
+| File | Does |
+|------|------|
+| `run.bat` | Starts only the counter |
+| `play.bat` | Starts the counter and the game |
+| `settings.bat` | Opens the settings |
+
+Drag the box with the mouse to move it.
+
+The first time, `play.bat` asks which file you start the game with. With a mod, pick the mod's own launcher, the offline one.
+It can also put a shortcut on your desktop. Deleted it? "Add to desktop" in `settings.bat` makes a new one.
 
 First time on a new PC:
 
@@ -58,6 +67,7 @@ You can also edit `settings.ini` by hand. It's created on first launch (defaults
 | `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
 | `auto_boss` | `yes` = bosses are picked and saved by themselves, `no` = only with F7 and F8 |
 | `keep` | How many backups to keep, 0 = no backups |
+| `launcher` | The file `play.bat` starts the game with. Empty = it asks |
 
 ## History
 
