@@ -18,9 +18,23 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_FILE = ROOT / "settings.ini"
 TITLE = "ER Death Counter"
 ANTICHEAT_EXE = "start_protected_game.exe"
-FILE_TYPES = [("Launchers", "*.exe *.bat *.cmd *.lnk"), ("All files", "*.*")]
-HOW_TO_PICK = ("Pick the file you start the game with. With a mod, that's the mod's own launcher.\n\n"
+FILE_TYPES = [("Launchers", "*.exe *.bat *.cmd"), ("All files", "*.*")]
+HOW_TO_PICK = ("Pick the file you start the game with. With a mod, that's the mod's own launcher. "
+               "Pick the file itself, not a shortcut to it.\n\n"
                "It has to be the offline one: the counter can't read deaths while EasyAntiCheat is on.")
+
+# Shell.Application, because WScript.Shell fails on letters like ș in a path.
+# Paths go in as variables, so quotes and $ in them can't break the command.
+SHORTCUT_SCRIPT = """
+$ErrorActionPreference = 'Stop'
+[IO.File]::WriteAllBytes($env:ER_LINK, @())
+$folder = (New-Object -ComObject Shell.Application).Namespace([IO.Path]::GetDirectoryName($env:ER_LINK))
+$l = $folder.ParseName([IO.Path]::GetFileName($env:ER_LINK)).GetLink
+$l.Path = $env:ER_TARGET
+$l.WorkingDirectory = $env:ER_FOLDER
+$l.SetIconLocation($env:ER_ICON, 0)
+$l.Save()
+"""
 
 
 def ask_launcher(parent: tk.Tk, current: str = "") -> str | None:
@@ -51,19 +65,16 @@ def make_shortcut() -> bool:
     link = shortcut_path()
     if link.exists():
         return False
-    # Paths go in as variables, so quotes and $ in them can't break the command.
-    script = ("$ErrorActionPreference = 'Stop'; "
-              "$l = (New-Object -ComObject WScript.Shell).CreateShortcut($env:ER_LINK); "
-              "$l.TargetPath = $env:ER_TARGET; $l.WorkingDirectory = $env:ER_FOLDER; "
-              "$l.IconLocation = $env:ER_ICON; $l.Save()")
     names = {"ER_LINK": str(link), "ER_TARGET": str(ROOT / "play.bat"), "ER_FOLDER": str(ROOT),
-             "ER_ICON": f"{ICON_FILE},0"}
+             "ER_ICON": str(ICON_FILE)}
     try:
-        subprocess.run(["powershell", "-NoProfile", "-Command", script], env={**os.environ, **names},
-                       creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=30)
+        done = subprocess.run(["powershell", "-NoProfile", "-Command", SHORTCUT_SCRIPT],
+                              env={**os.environ, **names}, creationflags=subprocess.CREATE_NO_WINDOW,
+                              capture_output=True, timeout=30).returncode == 0
     except subprocess.TimeoutExpired:
-        pass
-    if not link.exists():
+        done = False
+    if not done:
+        link.unlink(missing_ok=True)  # it starts as an empty file
         raise OSError("Windows didn't make the shortcut")
     return True
 
@@ -89,6 +100,12 @@ def _offer_shortcut(root: tk.Tk) -> None:
         make_shortcut()
 
 
+def _save_choice(root: tk.Tk, launcher: str) -> None:
+    if save_launcher(SETTINGS_FILE, launcher):
+        messagebox.showinfo(TITLE, "Your settings file was broken, so there's a new one now. "
+                            "A copy of the old one is in settings.ini.bak.", parent=root)
+
+
 def _set_up(root: tk.Tk, old: str) -> str | None:
     """Ask for the launcher and save it. None = cancelled."""
     lost = f"This file is gone, maybe after a mod update:\n{old}\n\n" if old else ""
@@ -97,7 +114,7 @@ def _set_up(root: tk.Tk, old: str) -> str | None:
     if launcher is None:
         return None
     _try(root, "Couldn't save your choice, you'll be asked again next time",
-         save_launcher, SETTINGS_FILE, launcher)
+         _save_choice, root, launcher)
     if not old:
         _try(root, "Couldn't make the shortcut", _offer_shortcut, root)
     return launcher

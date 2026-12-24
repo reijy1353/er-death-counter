@@ -213,7 +213,7 @@ def _edit_launcher(text: str, launcher: str) -> str:
         if header:
             section = header[1]
         if section == "game" and re.match(r"launcher\s*[=:]", line, re.IGNORECASE):
-            line = "launcher ="
+            line = "launcher = "
         lines.append(line)
     _put(lines, "launcher", launcher, "game")
     return newline.join(lines) + newline

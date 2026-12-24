@@ -228,7 +228,7 @@ def test_only_save_writes_the_launcher(open_window, monkeypatch, tmp_path):
 
 def test_add_to_desktop_button(open_window, monkeypatch):
     window = open_window()
-    for answer, text in ((True, "on your desktop"), (False, "already")):
+    for answer, text in ((True, "on your desktop"), (False, "Delete it first")):
         monkeypatch.setattr(settings_window, "make_shortcut", lambda: answer)
         window.add_to_desktop()
         assert text in window.status.cget("text")

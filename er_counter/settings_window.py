@@ -187,7 +187,7 @@ class SettingsWindow:
     def add_to_desktop(self) -> None:
         try:
             text = ("Done! It's on your desktop, it starts the game and the counter." if make_shortcut()
-                    else "The shortcut is already on your desktop.")
+                    else "It's already on your desktop. Delete it first if it doesn't work.")
         except OSError as e:
             self.status.config(text=f"Couldn't make the shortcut: {e}", fg=color_code("red"))
         else:

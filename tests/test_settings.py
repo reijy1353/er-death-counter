@@ -194,6 +194,7 @@ def test_launcher_is_read_back_unchanged(tmp_path):
     path = tmp_path / "settings.ini"
     assert save_launcher(path, ODD) is False
     assert load_settings(path) == Settings(launcher=ODD)
+    assert f"\nlauncher = {ODD}\n" in path.read_text(encoding="utf-8")
     save_launcher(path, r"C:\b.exe")
     assert load_settings(path).launcher == r"C:\b.exe"
 

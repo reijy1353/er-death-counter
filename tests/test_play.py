@@ -114,16 +114,23 @@ def test_errors_are_shown_and_the_rest_goes_on(world, monkeypatch, broken):
     assert (world.launcher in world.log) == (broken != "start_game")
 
 
-def test_real_shortcut(tmp_path, monkeypatch):
-    link = tmp_path / "it's a [test] $x.lnk"
+@pytest.mark.parametrize("folder", ["it's a [test] $x", "Șerban 日本"])
+def test_real_shortcut(tmp_path, monkeypatch, folder):
+    root = tmp_path / folder
+    root.mkdir()
+    (root / "play.bat").write_text("")
+    (root / "icon.ico").write_text("")
+    link = root / "game.lnk"
+    monkeypatch.setattr(play, "ROOT", root)
+    monkeypatch.setattr(play, "ICON_FILE", root / "icon.ico")
     monkeypatch.setattr(play, "shortcut_path", lambda: link)
     assert play.make_shortcut() is True
-    read = "$l = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); " \
-           "ConvertTo-Json @($l.TargetPath, $l.WorkingDirectory, $l.IconLocation)"
-    out = subprocess.run(["powershell", "-NoProfile", "-Command", read], capture_output=True, text=True,
-                         env={**os.environ, "LINK": str(link)}).stdout
-    root = Path(play.__file__).resolve().parent.parent
-    assert json.loads(out) == [str(root / "play.bat"), str(root), f"{root / 'extras' / 'icon.ico'},0"]
+    read = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $i = ''; " \
+           "$l = (New-Object -ComObject Shell.Application).Namespace($env:FOLDER).ParseName('game.lnk').GetLink; " \
+           "$n = $l.GetIconLocation([ref]$i); ConvertTo-Json @($l.Path, $l.WorkingDirectory, $i, $n)"
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", read], capture_output=True,
+                         env={**os.environ, "FOLDER": str(root)}).stdout.decode("utf-8-sig")
+    assert json.loads(out) == [str(root / "play.bat"), str(root), str(root / "icon.ico"), 0]
     before = link.read_bytes()
     assert play.make_shortcut() is False  # never replaces one
     assert link.read_bytes() == before
@@ -148,3 +155,27 @@ def test_no_desktop_is_not_a_crash(world, monkeypatch):
     play.main()
     assert "no desktop" in world.messages[-1]
     assert world.log == ["counter", world.launcher]
+
+
+def test_failed_shortcut_leaves_nothing_behind(tmp_path, monkeypatch):
+    monkeypatch.setattr(play, "shortcut_path", lambda: tmp_path / "game.lnk")
+    monkeypatch.setattr(play, "SHORTCUT_SCRIPT", "[IO.File]::WriteAllBytes($env:ER_LINK, @()); exit 1")
+    with pytest.raises(OSError):
+        play.make_shortcut()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_shortcuts_are_not_suggested(world):
+    """Windows would give us the shortcut's target without its options."""
+    assert ".lnk" not in str(play.FILE_TYPES)
+    world.answers = [world.launcher]
+    play.main()
+    assert "not a shortcut" in world.messages[0]
+
+
+def test_replaced_broken_settings_are_mentioned(world):
+    world.settings.write_text("no section here")
+    world.answers = [world.launcher]
+    play.main()
+    assert "settings.ini.bak" in world.messages[-1]
+    assert world.log[-1] == world.launcher
