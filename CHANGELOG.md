@@ -3,7 +3,7 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
-## 0.7.2 - not released yet
+## 0.7.2 - 2026-12-24
 
 - Fixed: the desktop shortcut could still show the first icon. If yours does, or has no icon, delete it and use "Add to desktop" in `settings.bat`
 
