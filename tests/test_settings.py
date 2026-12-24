@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from er_counter.settings import DEFAULT_TEXT, Settings, load_settings
+from er_counter.settings import DEFAULT_TEXT, Settings, color_code, load_settings, save_settings
 
 
 def write(tmp_path, text, encoding="utf-8"):
@@ -68,3 +68,103 @@ def test_auto_boss(tmp_path, text, expected):
 @pytest.mark.parametrize("value, expected", [("3", 3), ("0", 0), ("-5", 0), ("lots", 10), ("", 10)])
 def test_backups_to_keep(tmp_path, value, expected):
     assert load_settings(write(tmp_path, f"[backups]\nkeep = {value}\n")).backups == expected
+
+
+QUIET = Settings(theme="quiet", quiet_look="number", quiet_mode="hidden", quiet_opacity=0.2, color="blue")
+
+
+def test_reads_the_look(tmp_path):
+    path = write(tmp_path, "[overlay]\ntheme = Quiet\nquiet_look = number\nquiet_mode = hidden\n"
+                           "quiet_opacity = 0.2\ncolor = blue\n")
+    assert load_settings(path) == QUIET
+
+
+def test_look_defaults():
+    s = Settings()
+    assert (s.theme, s.quiet_look, s.quiet_mode, s.quiet_opacity, s.color) == (
+        "box", "two_lines", "glow", 0.35, "gold")
+
+
+def test_unknown_word_only_resets_that_setting(tmp_path):
+    path = write(tmp_path, "[overlay]\ntheme = quiet\nquiet_look = huge\nquiet_mode = faint\n")
+    assert load_settings(path) == Settings(theme="quiet", quiet_mode="faint")
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("0.05", 0.10), ("0,30", 0.30), ("abc", 0.35), ("0.5 # note", 0.5), ("3", 1.0)])
+def test_quiet_opacity_values(tmp_path, text, expected):
+    assert load_settings(write(tmp_path, f"[overlay]\nquiet_opacity = {text}\n")).quiet_opacity == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("#C8B27A", "#c8b27a"), ("#c8b27a # note", "#c8b27a"), ("#c8b27a ; note", "#c8b27a"),
+    ("White", "white"), ("#12", "gold"), ("pink", "gold"), ("", "gold")])
+def test_color_values(tmp_path, text, expected):
+    assert load_settings(write(tmp_path, f"[overlay]\ncolor = {text}\n")).color == expected
+
+
+def test_color_code():
+    assert color_code("gold") == "#c8b27a"
+    assert color_code("#123456") == "#123456"
+
+
+def test_hash_note_after_opacity(tmp_path):
+    assert load_settings(write(tmp_path, "[overlay]\nopacity = 0.5 # note\n")).opacity == 0.5
+
+
+def test_save_changes_only_that_line(tmp_path):
+    before = DEFAULT_TEXT.replace("theme = box", "theme = box ; my note").replace("\n", "\r\n")
+    path = tmp_path / "settings.ini"
+    path.write_bytes(before.encode())
+    save_settings(path, Settings(theme="quiet"))
+    assert path.read_bytes().decode() == before.replace("theme = box ;", "theme = quiet ;")
+    assert load_settings(path) == Settings(theme="quiet")
+
+
+def test_save_into_an_older_file(tmp_path):
+    path = write(tmp_path, "; mine\n[overlay]\nopacity = 0.4\n\n[bosses]\nauto_boss = no\n")
+    settings = load_settings(path)
+    settings.theme, settings.color = "quiet", "#123456"
+    save_settings(path, settings)
+    text = path.read_text(encoding="utf-8")
+    overlay, rest = text.split("[bosses]")
+    assert overlay.startswith("; mine\n[overlay]\nopacity = 0.4\n")
+    assert rest == "\nauto_boss = no\n"
+    assert "; box = " in overlay and "theme = quiet\n" in overlay
+    assert load_settings(path) == settings
+
+
+def test_save_without_an_overlay_section(tmp_path):
+    path = write(tmp_path, "[bosses]\nauto_boss = no")
+    save_settings(path, Settings(theme="quiet"))
+    assert load_settings(path) == Settings(theme="quiet", auto_boss=False)
+
+
+@pytest.mark.parametrize("raw", [
+    b"no section here", b"\xff\xfe\x00garbage"])
+def test_save_over_a_broken_file_keeps_a_copy(tmp_path, raw):
+    path = tmp_path / "settings.ini"
+    path.write_bytes(raw)
+    save_settings(path, QUIET)
+    assert load_settings(path) == QUIET
+    assert (tmp_path / "settings.ini.bak").read_bytes() == raw
+
+
+def test_save_creates_a_missing_file(tmp_path):
+    save_settings(tmp_path / "settings.ini", QUIET)
+    assert load_settings(tmp_path / "settings.ini") == QUIET
+    assert [p.name for p in tmp_path.iterdir()] == ["settings.ini"]
+
+
+def test_save_over_a_notepad_file(tmp_path):
+    path = write(tmp_path, "[overlay]\nopacity = 0.4\n", encoding="utf-8-sig")
+    save_settings(path, QUIET)
+    assert load_settings(path) == QUIET
+
+
+def test_save_over_a_value_that_runs_into_the_next_line(tmp_path):
+    raw = "[overlay]\nopacity = 0.4\n  theme = box\n"
+    path = write(tmp_path, raw)
+    save_settings(path, Settings(opacity=0.5))
+    assert load_settings(path) == Settings(opacity=0.5)
+    assert (tmp_path / "settings.ini.bak").read_text() == raw

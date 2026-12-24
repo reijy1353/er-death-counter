@@ -1,8 +1,19 @@
-; Restart the counter after changing something here.
+; Easier: open settings.bat, pick what you like and save.
+; [overlay] changes work right away. Restart the counter after changing [bosses] or [backups].
 
 [overlay]
-; 0.2 = almost invisible, 1.0 = solid
+; box = the classic look, quiet = just text over the game
+theme = box
+; gold, white, red, blue, or a color code like #c8b27a
+color = gold
+; box only: 0.2 = almost invisible, 1.0 = solid
 opacity = 0.70
+; quiet only: number, one_line, two_lines
+quiet_look = two_lines
+; quiet only: faint, glow (faint, lights up when you die), hidden (only shows when you die)
+quiet_mode = glow
+; quiet only: 0.1 = almost invisible, 1.0 = solid
+quiet_opacity = 0.35
 ; yes = only show while you're in Elden Ring, no = always on top
 only_over_game = yes
 

@@ -10,3 +10,5 @@ history/
 settings.ini
 recordings/
 backups/
+settings.ini.bak
+settings.ini.tmp
