@@ -5,6 +5,7 @@ import json
 import pytest
 
 from er_counter import app
+from er_counter.settings import Settings
 from er_counter.ui import NO_NAME, Overlay
 
 
@@ -45,7 +46,11 @@ def play(tmp_path, monkeypatch):
                 return
             first, rest = left[0], left[1:]
             if callable(first):
-                first(box)
+                try:
+                    first(box)
+                except BaseException:
+                    ov.root.destroy()  # a failed check must not leave the app running
+                    raise
             else:
                 box["events"].put(first)
             ov.root.after(40, lambda: step(rest))  # several rounds of the app's own timers
@@ -248,3 +253,104 @@ def test_friend_wins_while_you_are_down(play, tmp_path):
                  ("other_deaths", 1)])
     assert game_txt(tmp_path) == (
         "Beastman: 5\n\nBoss deaths: 5\nOther deaths: 1\nTotal deaths: 6\n")
+
+
+# --- quiet theme and live settings ---------------------------------------------
+
+@pytest.fixture
+def calls(monkeypatch):
+    """What the app told the overlay: ("glow",), ("say", text), ("apply", settings)."""
+    seen = []
+    for name in ("glow", "say", "apply"):
+        real = getattr(Overlay, name)
+
+        def spy(self, *args, _name=name, _real=real):
+            seen.append((_name, *args))
+            _real(self, *args)
+        monkeypatch.setattr(Overlay, name, spy)
+    return seen
+
+
+def glows(calls):
+    return calls.count(("glow",))
+
+
+def count_glows(calls, expected):
+    def check(box):
+        assert glows(calls) == expected
+        calls.clear()
+    return check
+
+
+def test_glow_on_deaths_fights_and_kills(play, calls):
+    play(GLEB + [count_glows(calls, 0),
+                 ("fight_start", (1, "Margit")), count_glows(calls, 1),
+                 ("deaths", 1), count_glows(calls, 1),
+                 ("fight_end", None), count_glows(calls, 0),
+                 ("other_deaths", 1), count_glows(calls, 1),
+                 ("plus", None), count_glows(calls, 1),
+                 ("minus", None), count_glows(calls, 0),
+                 ("fight_start", (1, "Margit")), ("fight_won", None), count_glows(calls, 2),
+                 ("boss_dead", None), count_glows(calls, 0),  # undo
+                 ("boss_dead", None), count_glows(calls, 1),
+                 ("fight_won", None), count_glows(calls, 0)])
+
+
+def said(calls):
+    return [call[1] for call in calls if call[0] == "say"]
+
+
+def test_messages(play, calls):
+    play([("status", app.STATUS_WAITING)] + GLEB + [
+        ("status", app.STATUS_NO_BOSSES), READING,
+        ("fight_start", (77, None)), ("fight_end", None),
+        ("fight_start", (1, "Margit")), ("fight_won", None),
+        ("next_run", None), ("status", app.STATUS_EAC), ("status", app.STATUS_UNSUPPORTED)])
+    assert said(calls) == [NO_NAME, "Saved! F8 again = undo", "NG+1",
+                           app.STATUS_EAC, app.STATUS_UNSUPPORTED]
+
+
+def test_errors_are_messages(play, calls, monkeypatch):
+    def locked(*a):
+        raise PermissionError("in use")
+    monkeypatch.setattr(app, "write_history", locked)
+    play(GLEB + [("deaths", 1)])
+    assert said(calls) == ["PermissionError: in use"]
+
+
+def test_error_while_handling_an_event_is_a_message(play, calls):
+    play(GLEB + [("deaths", "x")])
+    assert len(said(calls)) == 1 and "ValueError" in said(calls)[0]
+
+
+def test_failed_backup_is_a_message(play, calls, tmp_path):
+    (tmp_path / "state.json").write_text("{}")
+    (tmp_path / "backups").write_text("a file where the folder should be")
+    play(GLEB)
+    assert len(said(calls)) == 1 and "Backup failed" in said(calls)[0]
+
+
+def test_saved_settings_are_used_right_away(play, calls, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "SETTINGS_MS", 5)
+    new = Settings(theme="quiet", only_over_game=False)
+
+    def write(box):
+        assert len(calls) == 1  # only the launch: nothing changed yet
+        (tmp_path / "settings.ini").write_text("[overlay]\ntheme = quiet\nonly_over_game = no\n")
+    monkeypatch.setattr(app, "foreground_app", lambda: "other")
+    play([("game_running", True), hidden, write, lambda b: None, shown])
+    assert calls == [("apply", Settings()), ("apply", new)]
+
+
+def hidden(box):
+    assert not box["overlay"].auto_visible
+
+
+def shown(box):
+    assert box["overlay"].auto_visible
+
+
+def test_deleting_the_settings_file_does_no_harm(play, calls, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "SETTINGS_MS", 5)
+    play([lambda b: (tmp_path / "settings.ini").unlink(), lambda b: None, ("deaths", 1)])
+    assert '"total": 1' in text(tmp_path / "state.json")

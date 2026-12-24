@@ -19,6 +19,7 @@ from .history import (folder_name, import_old_kills, move_history, old_history_p
 from .memory import DeathReader, DeathWatcher, NgWatcher, eac_running, game_running
 from .settings import load_settings
 from .state import Store, run_label
+from .themes import NO_NAME
 from .ui import Overlay
 from .window import foreground_app, should_show
 
@@ -39,6 +40,7 @@ STATUS_EAC = "EAC detected - manual mode (F9/F10)"
 STATUS_UNSUPPORTED = "Game version not supported - manual mode (F9/F10)"
 WAIT_FOR_CHARACTER = {"deaths", "other_deaths", "plus", "minus", "ng", "fight_start", "fight_rename",
                       "fight_won", "fight_end"}
+ERRORS = ("Error: ", "Auto error: ")  # how a status starts when something broke
 MUTEX_NAME = "Local\\er_death_counter"
 
 
@@ -73,6 +75,7 @@ def reading_to_send(name: str | None, deaths: int, last: tuple | None) -> tuple 
 POLL_SECONDS = 0.25
 RETRY_SECONDS = 5.0
 VISIBILITY_MS = 250
+SETTINGS_MS = 1000
 PUMP_MS = 100
 
 
@@ -167,11 +170,20 @@ def import_old_history(store: Store) -> bool:
     return bool(old)
 
 
+def changed_at(path: Path) -> int | None:
+    """When the file was last written, None if it isn't there."""
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
 def main() -> None:
     mutex = single_instance()
     if mutex is None:
         return  # already running: a second copy would double-count every death
     settings = load_settings(SETTINGS_FILE)
+    settings_time = changed_at(SETTINGS_FILE)
     # Before loading: a broken state.json would be replaced by an empty one.
     backup_error = run_safely(make_backup, [STATE_FILE, HISTORY_DIR], BACKUP_DIR, settings.backups,
                               datetime.now())
@@ -203,7 +215,21 @@ def main() -> None:
             parts += [status, undo]
         if backup_error:
             parts.append(f"Backup failed: {backup_error}")
-        overlay.render(store.state, " · ".join(p for p in parts if p))
+        overlay.render(store.state, " · ".join(p for p in parts if p), message(undo))
+
+    def message(undo: str | None) -> str | None:
+        """The most important thing to know right now, for themes without a status line."""
+        if save_error:
+            return save_error
+        if status.startswith(ERRORS):
+            return status
+        if store.state.boss is None and store.state.nameless is not None:
+            return NO_NAME
+        if undo:
+            return undo
+        if status in (STATUS_EAC, STATUS_UNSUPPORTED):
+            return status
+        return f"Backup failed: {backup_error}" if backup_error else None
 
     def changed() -> None:
         nonlocal save_error
@@ -215,6 +241,8 @@ def main() -> None:
     def add(n: int, in_fight: bool = True) -> None:
         store.state.add_deaths(n, in_fight)
         changed()
+        if n > 0:
+            overlay.glow()
 
     def boss_name(name_id: int | None, name: str | None) -> str | None:
         return name or store.typed_names.get(str(name_id))
@@ -224,6 +252,7 @@ def main() -> None:
             store.add_custom_boss(name)  # mod boss: shows up in search next time
 
     def on_fight(kind: str, arg: tuple | None) -> None:
+        news = kind == "fight_start"
         if kind == "fight_start":
             fight.update(on=True, id=arg[0], name=boss_name(*arg))
             if fight["name"]:
@@ -235,8 +264,10 @@ def main() -> None:
         else:
             fight["on"] = False
             if kind == "fight_won":
-                store.state.boss_dead()  # does nothing if you were faster with F8
+                news = store.state.boss_dead() is not None  # None: you were faster with F8
         changed()
+        if news:
+            overlay.glow()
 
     def switch(name: str) -> None:
         had_no_character = store.current is None and name not in store.characters
@@ -315,14 +346,18 @@ def main() -> None:
         elif kind == "minus":
             add(-1)
         elif kind == "boss_dead":
-            if store.state.boss_dead() or store.state.undo_kill():
+            killed = store.state.boss_dead()
+            if killed or store.state.undo_kill():
                 changed()
+            if killed:
+                overlay.glow()
         elif kind == "ng":
             on_ng(*arg)
         elif kind == "next_run":
             if overlay.auto_visible:  # F6 in a browser isn't meant for us
                 store.state.next_run()
                 changed()
+                overlay.say(run_label(store.state.run))
         elif kind == "search":
             if fight["on"] and fight["name"] and store.state.boss != fight["name"]:
                 store.state.start_fight(fight["name"])
@@ -354,6 +389,22 @@ def main() -> None:
         run_safely(update_visibility)
         root.after(VISIBILITY_MS, watch_window)
 
+    def update_settings() -> None:
+        """Saved in the settings window or by hand: show it right away."""
+        nonlocal settings, settings_time
+        now = changed_at(SETTINGS_FILE)
+        if now is None or now == settings_time:
+            return
+        settings_time = now
+        new = load_settings(SETTINGS_FILE)
+        if new != settings:
+            settings = new
+            overlay.apply(settings)
+
+    def watch_settings() -> None:
+        run_safely(update_settings)
+        root.after(SETTINGS_MS, watch_settings)
+
     for key, action in HOTKEYS.items():
         keyboard.add_hotkey(key, lambda a=action: events.put((a, None)))
 
@@ -362,6 +413,7 @@ def main() -> None:
     changed()
     root.after(PUMP_MS, pump)
     watch_window()
+    root.after(SETTINGS_MS, watch_settings)
     try:
         root.mainloop()
     finally:
