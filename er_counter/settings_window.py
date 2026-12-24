@@ -20,6 +20,7 @@ ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color", "Game")
 NAMES = {"one_line": "one line", "two_lines": "two lines", "faint": "always faint",
          "glow": "faint + glow", "hidden": "hidden until you die"}
 STEP = 0.05
+SHORTCUTS = {"both": "Game + counter", "counter": "Only the counter", "game": "Only the game"}
 LONGEST_NAME = 24  # letters of the launcher's name that fit
 WIDTH, HEIGHT = 420, 130  # the preview's backdrop
 
@@ -75,10 +76,14 @@ class SettingsWindow:
         buttons = tk.Frame(root, bg=BG)
         buttons.pack(pady=(12, 4))
         for text, command in (("Fake death", self.fake_death), ("Save", self.save),
-                              ("Add to desktop", self.add_to_desktop)):
+                              ("Add to desktop", self.show_desktop_menu)):
             tk.Button(buttons, text=text, command=command, font=(font, 11), bg=SELECT, fg=TEXT,
                       activebackground=FG, activeforeground=BG, relief="flat", padx=16,
                       takefocus=False).pack(side="left", padx=8)
+        self.desktop_menu = tk.Menu(root, tearoff=False, font=(font, 11), bg=SELECT, fg=TEXT,
+                                    activebackground=FG, activeforeground=BG)
+        for kind, text in SHORTCUTS.items():
+            self.desktop_menu.add_command(label=text, command=lambda k=kind: self.add_to_desktop(k))
         self.status = tk.Label(root, bg=BG, fg=DIM, font=(font, 9), wraplength=WIDTH)
         self.status.pack(pady=(0, 12))
 
@@ -133,11 +138,7 @@ class SettingsWindow:
 
     def change(self, delta: int) -> None:
         if self.row == "Game":
-            launcher = ask_launcher(self.root, self.settings.launcher)
-            if launcher:
-                self.settings.launcher = launcher
-                self._help()
-                self._show()
+            self._pick_launcher()
             return
         if self.row == "Strength":
             name, low = self._strength()
@@ -184,14 +185,33 @@ class SettingsWindow:
                 text = "Saved! Your old file was broken, a copy is in settings.ini.bak."
             self.status.config(text=text, fg=FG)
 
-    def add_to_desktop(self) -> None:
+    def show_desktop_menu(self) -> None:
+        self.desktop_menu.tk_popup(self.root.winfo_pointerx(), self.root.winfo_pointery())
+
+    def _pick_launcher(self) -> bool:
+        launcher = ask_launcher(self.root, self.settings.launcher)
+        if launcher:
+            self.settings.launcher = launcher
+            self._help()
+            self._show()
+        return bool(launcher)
+
+    def add_to_desktop(self, kind: str) -> None:
+        picked = False
+        if kind == "game" and not Path(self.settings.launcher).is_file():
+            picked = self._pick_launcher()
+            if not picked:
+                return
         try:
-            text = ("Done! It's on your desktop, it starts the game and the counter." if make_shortcut()
-                    else "It's already on your desktop. Delete it first if it doesn't work.")
+            made = make_shortcut(kind, self.settings.launcher)
         except OSError as e:
             self.status.config(text=f"Couldn't make the shortcut: {e}", fg=color_code("red"))
-        else:
-            self.status.config(text=text, fg=FG)
+            return
+        text = (f"Done! On your desktop: {SHORTCUTS[kind].lower()}." if made
+                else "It's already on your desktop. Delete it first if it doesn't work.")
+        if picked:
+            text += " Save to remember the launcher."
+        self.status.config(text=text, fg=FG)
 
     def _launcher_name(self) -> str:
         name = Path(self.settings.launcher).name

@@ -225,15 +225,43 @@ def test_only_save_writes_the_launcher(open_window, monkeypatch, tmp_path):
     assert load_settings(path).launcher == r"C:\new.bat"
 
 
-def test_add_to_desktop_button(open_window, monkeypatch):
+def test_add_to_desktop_list(open_window, monkeypatch, tmp_path):
+    launcher = tmp_path / "Start.bat"
+    launcher.write_text("")
     window = open_window()
-    for answer, text in ((True, "on your desktop"), (False, "Delete it first")):
-        monkeypatch.setattr(settings_window, "make_shortcut", lambda: answer)
-        window.add_to_desktop()
-        assert text in window.status.cget("text")
+    window.settings.launcher = str(launcher)
+    made = []
+    monkeypatch.setattr(settings_window, "make_shortcut", lambda *a: made.append(a) or True)
+    labels = [window.desktop_menu.entrycget(i, "label") for i in range(3)]
+    assert labels == ["Game + counter", "Only the counter", "Only the game"]
+    for i, text in enumerate(labels):
+        window.desktop_menu.invoke(i)
+        assert text.lower() in window.status.cget("text").lower()
+    assert made == [(kind, str(launcher)) for kind in ("both", "counter", "game")]
 
-    def fail():
+
+def test_add_to_desktop_messages(open_window, monkeypatch):
+    window = open_window()
+    monkeypatch.setattr(settings_window, "make_shortcut", lambda *a: False)
+    window.add_to_desktop("both")
+    assert "Delete it first" in window.status.cget("text")
+
+    def fail(*a):
         raise OSError("no desktop")
     monkeypatch.setattr(settings_window, "make_shortcut", fail)
-    window.add_to_desktop()
+    window.add_to_desktop("counter")
     assert "no desktop" in window.status.cget("text")
+
+
+def test_only_the_game_asks_for_a_missing_launcher(open_window, monkeypatch, tmp_path):
+    window = open_window()
+    made = []
+    monkeypatch.setattr(settings_window, "make_shortcut", lambda *a: made.append(a) or True)
+    pick(monkeypatch, None, r"C:\Mod\Start.bat")
+    window.add_to_desktop("game")  # cancelled
+    assert made == []
+    window.add_to_desktop("game")
+    assert made == [("game", r"C:\Mod\Start.bat")]
+    assert window.value_labels["Game"].cget("text") == "Start.bat"
+    assert "Save" in window.status.cget("text")
+    assert load_settings(tmp_path / "settings.ini").launcher == ""

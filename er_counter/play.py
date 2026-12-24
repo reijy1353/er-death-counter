@@ -23,6 +23,9 @@ HOW_TO_PICK = ("Pick the file you start the game with. With a mod, that's the mo
                "Pick the file itself, not a shortcut to it.\n\n"
                "It has to be the offline one: the counter can't read deaths while EasyAntiCheat is on.")
 
+SHORTCUT_NAMES = {"both": "ELDEN RING + Death Counter.lnk", "counter": "Death Counter.lnk",
+                  "game": "ELDEN RING (no counter).lnk"}
+
 # Shell.Application, because WScript.Shell fails on letters like ș in a path.
 # Paths go in as variables, so quotes and $ in them can't break the command.
 SHORTCUT_SCRIPT = """
@@ -32,7 +35,7 @@ $folder = (New-Object -ComObject Shell.Application).Namespace([IO.Path]::GetDire
 $l = $folder.ParseName([IO.Path]::GetFileName($env:ER_LINK)).GetLink
 $l.Path = $env:ER_TARGET
 $l.WorkingDirectory = $env:ER_FOLDER
-$l.SetIconLocation($env:ER_ICON, 0)
+if ($env:ER_ICON) { $l.SetIconLocation($env:ER_ICON, 0) }
 $l.Save()
 """
 
@@ -52,21 +55,27 @@ def ask_launcher(parent: tk.Tk, current: str = "") -> str | None:
                                "can't read your deaths. Pick another file.", parent=parent)
 
 
-def shortcut_path() -> Path:
+def shortcut_path(kind: str = "both") -> Path:
     """Asks Windows where the desktop is: OneDrive can move it."""
     folder = ctypes.create_unicode_buffer(260)
     if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, folder):  # 0x10 = the desktop
         raise OSError("Windows can't find the desktop")
-    return Path(folder.value) / "ELDEN RING + Death Counter.lnk"
+    return Path(folder.value) / SHORTCUT_NAMES[kind]
 
 
-def make_shortcut() -> bool:
-    """Put play.bat on the desktop. False = there already is one. Raises OSError."""
-    link = shortcut_path()
+def make_shortcut(kind: str = "both", launcher: str = "") -> bool:
+    """Put a shortcut on the desktop; "game" needs the launcher. False = there already is one.
+    Raises OSError."""
+    link = shortcut_path(kind)
     if link.exists():
         return False
-    names = {"ER_LINK": str(link), "ER_TARGET": str(ROOT / "play.bat"), "ER_FOLDER": str(ROOT),
-             "ER_ICON": str(ICON_FILE)}
+    if kind == "game":
+        target = Path(launcher)
+        icon = launcher if target.suffix.lower() == ".exe" else ""  # a .bat has no icon of its own
+    else:
+        target, icon = ROOT / ("play.bat" if kind == "both" else "run.bat"), str(ICON_FILE)
+    names = {"ER_LINK": str(link), "ER_TARGET": str(target), "ER_FOLDER": str(target.parent),
+             "ER_ICON": icon}
     try:
         done = subprocess.run(["powershell", "-NoProfile", "-Command", SHORTCUT_SCRIPT],
                               env={**os.environ, **names}, creationflags=subprocess.CREATE_NO_WINDOW,

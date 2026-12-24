@@ -16,7 +16,7 @@ Deaths, bosses and kills are read automatically from the game (offline / EasyAnt
 Drag the box with the mouse to move it.
 
 The first time, `play.bat` asks which file you start the game with. With a mod, pick the mod's own launcher, the offline one.
-It can also put a shortcut on your desktop. Deleted it? "Add to desktop" in `settings.bat` makes a new one.
+It can also put a shortcut on your desktop. Deleted it? "Add to desktop" in `settings.bat` makes a new one: game + counter, only the counter, or only the game.
 
 First time on a new PC:
 

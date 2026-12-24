@@ -37,8 +37,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(play.messagebox, "showwarning", say)
     monkeypatch.setattr(play.messagebox, "showerror", say)
     monkeypatch.setattr(play.messagebox, "askyesno", yes_no)
-    monkeypatch.setattr(play, "shortcut_path", lambda: tmp_path / "game.lnk")
-    monkeypatch.setattr(play, "make_shortcut", lambda: w.log.append("shortcut") or True)
+    monkeypatch.setattr(play, "shortcut_path", lambda *a: tmp_path / "game.lnk")
+    monkeypatch.setattr(play, "make_shortcut", lambda *a: w.log.append("shortcut") or True)
     monkeypatch.setattr(play, "start_counter", lambda: w.log.append("counter"))
     monkeypatch.setattr(play, "start_game", lambda path: w.log.append(path))
     monkeypatch.setattr(play, "game_running", lambda: w.running)
@@ -123,7 +123,7 @@ def test_real_shortcut(tmp_path, monkeypatch, folder):
     link = root / "game.lnk"
     monkeypatch.setattr(play, "ROOT", root)
     monkeypatch.setattr(play, "ICON_FILE", root / "icon.ico")
-    monkeypatch.setattr(play, "shortcut_path", lambda: link)
+    monkeypatch.setattr(play, "shortcut_path", lambda *a: link)
     assert play.make_shortcut() is True
     read = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $i = ''; " \
            "$l = (New-Object -ComObject Shell.Application).Namespace($env:FOLDER).ParseName('game.lnk').GetLink; " \
@@ -148,7 +148,7 @@ def test_game_starts_in_its_own_folder(monkeypatch):
 
 
 def test_no_desktop_is_not_a_crash(world, monkeypatch):
-    def fail():
+    def fail(*a):
         raise OSError("no desktop")
     monkeypatch.setattr(play, "shortcut_path", fail)
     world.answers = [world.launcher]
@@ -158,7 +158,7 @@ def test_no_desktop_is_not_a_crash(world, monkeypatch):
 
 
 def test_failed_shortcut_leaves_nothing_behind(tmp_path, monkeypatch):
-    monkeypatch.setattr(play, "shortcut_path", lambda: tmp_path / "game.lnk")
+    monkeypatch.setattr(play, "shortcut_path", lambda *a: tmp_path / "game.lnk")
     monkeypatch.setattr(play, "SHORTCUT_SCRIPT", "[IO.File]::WriteAllBytes($env:ER_LINK, @()); exit 1")
     with pytest.raises(OSError):
         play.make_shortcut()
@@ -179,3 +179,37 @@ def test_replaced_broken_settings_are_mentioned(world):
     play.main()
     assert "settings.ini.bak" in world.messages[-1]
     assert world.log[-1] == world.launcher
+
+
+@pytest.mark.parametrize("kind, launcher, target, icon", [
+    ("both", "", play.ROOT / "play.bat", str(play.ICON_FILE)),
+    ("counter", "", play.ROOT / "run.bat", str(play.ICON_FILE)),
+    ("game", r"C:\Mod\Game.EXE", r"C:\Mod\Game.EXE", r"C:\Mod\Game.EXE"),
+    ("game", r"C:\Mod\Start.bat", r"C:\Mod\Start.bat", ""),  # a bat has no icon of its own
+])
+def test_what_each_shortcut_starts(tmp_path, monkeypatch, kind, launcher, target, icon):
+    link = tmp_path / "x.lnk"
+    seen = {}
+
+    def run(command, env, **k):
+        seen.update(env)
+        return subprocess.CompletedProcess(command, 0)
+    monkeypatch.setattr(play, "shortcut_path", lambda k: link if k == kind else None)
+    monkeypatch.setattr(play.subprocess, "run", run)
+    assert play.make_shortcut(kind, launcher) is True
+    assert (seen["ER_LINK"], seen["ER_TARGET"], seen["ER_ICON"]) == (str(link), str(target), icon)
+    assert seen["ER_FOLDER"] == str(Path(target).parent)
+
+
+def test_shortcut_names_are_different():
+    assert len({play.shortcut_path(kind) for kind in play.SHORTCUT_NAMES}) == 3
+    assert play.shortcut_path().name == "ELDEN RING + Death Counter.lnk"  # the name since 0.7.0
+
+
+def test_real_shortcut_without_an_icon(tmp_path, monkeypatch):
+    launcher = tmp_path / "Start.bat"
+    launcher.write_text("")
+    link = tmp_path / "x.lnk"
+    monkeypatch.setattr(play, "shortcut_path", lambda kind: link)
+    assert play.make_shortcut("game", str(launcher)) is True
+    assert link.stat().st_size > 0
