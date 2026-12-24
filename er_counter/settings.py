@@ -15,6 +15,8 @@ LOOKS = ("number", "one_line", "two_lines")
 MODES = ("faint", "glow", "hidden")
 COLORS = {"gold": "#c8b27a", "white": "#f2efe6", "red": "#c8402f", "blue": "#9fc3dc"}
 
+LAUNCHER_NOTE = "the file you start the game or mod with, for play.bat (it asks if this is empty)"
+
 DEFAULT_TEXT = """\
 ; Easier: open settings.bat, pick what you like and save.
 ; [overlay] changes work right away. Restart the counter after changing [bosses] or [backups].
@@ -42,6 +44,10 @@ auto_boss = yes
 [backups]
 ; how many old copies of your counts to keep, 0 = no backups
 keep = 10
+
+[game]
+; """ + LAUNCHER_NOTE + """
+launcher =
 """
 
 
@@ -56,6 +62,7 @@ class Settings:
     quiet_mode: str = "glow"
     quiet_opacity: float = 0.35
     color: str = "gold"
+    launcher: str = ""  # what play.bat starts
 
 
 def color_code(color: str) -> str:
@@ -108,6 +115,19 @@ _VALUES = (
 _SAVED = ("theme", "color", "opacity", "quiet_look", "quiet_mode", "quiet_opacity")
 
 
+def _launcher(text: str) -> str:
+    """Read from the line itself: the parser would cut a path with " ;" in it."""
+    section, value = None, ""
+    for line in text.splitlines():
+        header = re.match(r"\[(.+)\]", line)
+        if header:
+            section = header[1]
+        match = re.match(r"launcher\s*[=:](.*)$", line, re.IGNORECASE)
+        if match and section == "game":
+            value = match[1].strip().strip('"')
+    return value
+
+
 def _parse(text: str) -> Settings:
     """Raises configparser.Error if the file as a whole can't be read."""
     # "#" isn't a comment sign for the parser: it would eat "color = #c8b27a"
@@ -119,6 +139,7 @@ def _parse(text: str) -> Settings:
             setattr(settings, name, read(re.sub(r"\s+#.*", "", parser.get(section, key))))
         except (ValueError, KeyError, configparser.Error):
             pass
+    settings.launcher = _launcher(text)
     return settings
 
 
@@ -140,14 +161,14 @@ def _default_lines(key: str) -> list[str]:
     return lines[at - 1:at + 1]
 
 
-def _put(lines: list[str], key: str, value: str | None) -> None:
-    """Change key in [overlay], or add it there. value None = only add it if it's missing."""
+def _put(lines: list[str], key: str, value: str | None, wanted: str = "overlay") -> None:
+    """Change key in the wanted section, or add it there. value None = only add it if it's missing."""
     section, end, found = None, None, False
     for i, line in enumerate(lines):
         header = re.match(r"\[(.+)\]", line)
         if header:
             section = header[1]
-        if section != "overlay":
+        if section != wanted:
             continue
         if line.strip():
             end = i + 1  # new settings go after the last line that isn't empty
@@ -159,7 +180,7 @@ def _put(lines: list[str], key: str, value: str | None) -> None:
     if found:
         return
     if end is None:
-        lines += ["", "[overlay]"]
+        lines += ["", f"[{wanted}]"]
         end = len(lines)
     comment, default = _default_lines(key)
     lines[end:end] = [comment, default if value is None else f"{key} = {value}"]
@@ -182,25 +203,49 @@ def _same_look(text: str, settings: Settings) -> bool:
     return all(getattr(saved, key) == getattr(settings, key) for key in _SAVED)
 
 
-def _fresh(settings: Settings, old: Settings) -> str:
-    """A new file with the look from settings and the rest from old."""
+def _edit_launcher(text: str, launcher: str) -> str:
+    _parse(text)  # raises if the file is broken
+    newline = "\r\n" if "\r\n" in text else "\n"
+    # No old line left behind: _put would keep a piece of a path with " ;" or " #" as a note.
+    lines, section = [], None
+    for line in text.splitlines():
+        header = re.match(r"\[(.+)\]", line)
+        if header:
+            section = header[1]
+        if section == "game" and re.match(r"launcher\s*[=:]", line, re.IGNORECASE):
+            line = "launcher ="
+        lines.append(line)
+    _put(lines, "launcher", launcher, "game")
+    return newline.join(lines) + newline
+
+
+def _fresh(old: Settings) -> str:
+    """A new file with everything from old except the look."""
     text = DEFAULT_TEXT
     for key, value in (("only_over_game", "yes" if old.only_over_game else "no"),
                        ("auto_boss", "yes" if old.auto_boss else "no"), ("keep", old.backups)):
         text = re.sub(rf"^{key} = .*$", f"{key} = {value}", text, flags=re.MULTILINE)
-    return _edit(text.replace("\n", os.linesep), settings)
+    return _edit_launcher(text.replace("\n", os.linesep), old.launcher)
 
 
-def save_settings(path: Path, settings: Settings) -> bool:
-    """Write the look into the file, keeping comments and everything else. Raises OSError.
+def _read_old(path: Path) -> Settings:
+    """What can still be read. The launcher survives even if the rest of the file is broken."""
+    old = load_settings(path) if path.exists() else Settings()
+    if path.exists() and not old.launcher:
+        old.launcher = _launcher(path.read_bytes().decode("utf-8-sig", errors="ignore"))
+    return old
+
+
+def _save(path: Path, edit, worked) -> bool:
+    """edit(text) -> new text, worked(new text) -> did it end up in there? Raises OSError.
     True = the file was too broken to edit: it's in settings.ini.bak now and a new one was made."""
     path = Path(path)
     text, replaced = None, False
-    old = load_settings(path) if path.exists() else Settings()
+    old = _read_old(path)
     if path.exists():
         try:
-            text = _edit(path.read_bytes().decode("utf-8-sig"), settings)
-            if not _same_look(text, settings):
+            text = edit(path.read_bytes().decode("utf-8-sig"))
+            if not worked(text):
                 text = None
         except (ValueError, configparser.Error):
             text = None
@@ -208,7 +253,8 @@ def save_settings(path: Path, settings: Settings) -> bool:
             shutil.copy2(path, path.with_name(path.name + ".bak"))
             replaced = True
     if text is None:
-        text = _fresh(settings, old)
+        # the look that could be read, then the change itself
+        text = edit(_edit(_fresh(old), old))
     temp = path.with_name(path.name + ".tmp")
     try:
         temp.write_bytes(text.encode("utf-8"))
@@ -216,3 +262,14 @@ def save_settings(path: Path, settings: Settings) -> bool:
     finally:
         temp.unlink(missing_ok=True)
     return replaced
+
+
+def save_settings(path: Path, settings: Settings) -> bool:
+    """Write the look into the file, keeping comments and everything else. See _save."""
+    return _save(path, lambda text: _edit(text, settings), lambda text: _same_look(text, settings))
+
+
+def save_launcher(path: Path, launcher: str) -> bool:
+    """Write only the launcher into the file. See _save."""
+    return _save(path, lambda text: _edit_launcher(text, launcher),
+                 lambda text: _launcher(text) == launcher)

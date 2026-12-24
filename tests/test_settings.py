@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from er_counter.settings import DEFAULT_TEXT, Settings, color_code, load_settings, save_settings
+from er_counter.settings import (DEFAULT_TEXT, LAUNCHER_NOTE, Settings, color_code, load_settings,
+                                 save_launcher, save_settings)
 
 
 def write(tmp_path, text, encoding="utf-8"):
@@ -184,3 +185,52 @@ def test_save_says_if_the_file_was_replaced(tmp_path):
     assert save_settings(path, Settings()) is False
     path.write_text("no section here")
     assert save_settings(path, QUIET) is True
+
+
+ODD = r"C:\Games\ERR #2 ;x\100% [é]\2 - Launch (Windows).BAT"
+
+
+def test_launcher_is_read_back_unchanged(tmp_path):
+    path = tmp_path / "settings.ini"
+    assert save_launcher(path, ODD) is False
+    assert load_settings(path) == Settings(launcher=ODD)
+    save_launcher(path, r"C:\b.exe")
+    assert load_settings(path).launcher == r"C:\b.exe"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ('[game]\nlauncher = "C:\\a b\\x.bat"\n', r"C:\a b\x.bat"), ("[game]\nLauncher=C:\\x.bat  \n", r"C:\x.bat"),
+    ("[game]\nlauncher =\n", ""), ("[overlay]\nopacity = 0.70\n", ""),
+    ("[overlay]\nlauncher = C:\\x.bat\n", "")])
+def test_launcher_values(tmp_path, text, expected):
+    assert load_settings(write(tmp_path, text)) == Settings(launcher=expected)
+
+
+def test_launcher_goes_into_an_older_file(tmp_path):
+    before = "; mine\n[overlay]\nopacity = 0.4 ; note\n\n[backups]\nkeep = 3\n"
+    path = write(tmp_path, before)
+    save_launcher(path, ODD)
+    after = path.read_text(encoding="utf-8")
+    assert after.startswith(before)
+    assert after.endswith(f"\n[game]\n; {LAUNCHER_NOTE}\nlauncher = {ODD}\n")
+
+
+def test_saving_the_look_keeps_the_launcher(tmp_path):
+    path = tmp_path / "settings.ini"
+    save_launcher(path, ODD)
+    save_settings(path, QUIET)  # QUIET has no launcher
+    assert load_settings(path).launcher == ODD
+
+
+def test_replacing_a_broken_file_keeps_the_launcher(tmp_path):
+    broken = f"[overlay]\nopacity = 0.4\n  theme = box\n[game]\nlauncher = {ODD}\n"
+    path = write(tmp_path, broken)
+    assert save_settings(path, Settings(opacity=0.5)) is True
+    assert load_settings(path) == Settings(opacity=0.5, launcher=ODD)
+
+
+def test_saving_the_launcher_over_a_broken_file(tmp_path):
+    path = write(tmp_path, "no section here")
+    assert save_launcher(path, ODD) is True
+    assert load_settings(path) == Settings(launcher=ODD)
+    assert (tmp_path / "settings.ini.bak").read_text() == "no section here"

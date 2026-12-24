@@ -24,3 +24,7 @@ auto_boss = yes
 [backups]
 ; how many old copies of your counts to keep, 0 = no backups
 keep = 10
+
+[game]
+; the file you start the game or mod with, for play.bat (it asks if this is empty)
+launcher =
