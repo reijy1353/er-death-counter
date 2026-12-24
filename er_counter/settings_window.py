@@ -7,7 +7,7 @@ import tkinter as tk
 from pathlib import Path
 
 from .fonts import ui_font
-from .play import ask_launcher, make_shortcut
+from .play import ask_launcher, make_shortcut, update_shortcuts
 from .settings import (COLORS, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACITY, MODES, THEMES,
                        color_code, load_settings, save_launcher, save_settings)
 from .state import CounterState
@@ -252,6 +252,7 @@ class SettingsWindow:
 def main() -> None:
     # without its own id the taskbar shows Python's icon
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("er-death-counter.settings")
+    update_shortcuts()
     root = tk.Tk()
     SettingsWindow(root, SETTINGS_FILE)
     root.focus_force()

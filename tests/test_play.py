@@ -1,12 +1,14 @@
 import json
 import os
 import subprocess
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from er_counter import play
 from er_counter.settings import load_settings, save_launcher
+from er_counter.window import CHRISTMAS_ICON, ICON_FILE, icon_for
 
 
 @pytest.fixture
@@ -122,7 +124,7 @@ def test_real_shortcut(tmp_path, monkeypatch, folder):
     (root / "icon.ico").write_text("")
     link = root / "game.lnk"
     monkeypatch.setattr(play, "ROOT", root)
-    monkeypatch.setattr(play, "ICON_FILE", root / "icon.ico")
+    monkeypatch.setattr(play, "icon_for", lambda day: root / "icon.ico")
     monkeypatch.setattr(play, "shortcut_path", lambda *a: link)
     assert play.make_shortcut() is True
     read = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $i = ''; " \
@@ -182,8 +184,8 @@ def test_replaced_broken_settings_are_mentioned(world):
 
 
 @pytest.mark.parametrize("kind, launcher, target, icon", [
-    ("both", "", play.ROOT / "play.bat", str(play.ICON_FILE)),
-    ("counter", "", play.ROOT / "run.bat", str(play.ICON_FILE)),
+    ("both", "", play.ROOT / "play.bat", str(icon_for(date.today()))),
+    ("counter", "", play.ROOT / "run.bat", str(icon_for(date.today()))),
     ("game", r"C:\Mod\Game.EXE", r"C:\Mod\Game.EXE", r"C:\Mod\Game.EXE"),
     ("game", r"C:\Mod\Start.bat", r"C:\Mod\Start.bat", ""),  # a bat has no icon of its own
 ])
@@ -213,3 +215,51 @@ def test_real_shortcut_without_an_icon(tmp_path, monkeypatch):
     monkeypatch.setattr(play, "shortcut_path", lambda kind: link)
     assert play.make_shortcut("game", str(launcher)) is True
     assert link.stat().st_size > 0
+
+
+SUMMER, CHRISTMAS = date(2027, 7, 1), date(2026, 12, 24)
+
+
+@pytest.fixture
+def desktop(tmp_path, monkeypatch):
+    monkeypatch.setattr(play, "shortcut_path", lambda kind="both": tmp_path / play.SHORTCUT_NAMES[kind])
+    return tmp_path
+
+
+def has(link, icon):
+    return str(icon).encode("utf-16-le") in link.read_bytes()
+
+
+def test_shortcuts_change_with_the_season(desktop, monkeypatch):
+    monkeypatch.setattr(play, "icon_for", lambda day: ICON_FILE)
+    play.make_shortcut("both")
+    play.make_shortcut("counter")
+    monkeypatch.setattr(play, "icon_for", icon_for)
+    links = [desktop / play.SHORTCUT_NAMES[kind] for kind in ("both", "counter")]
+    for day, new, old in ((CHRISTMAS, CHRISTMAS_ICON, ICON_FILE), (SUMMER, ICON_FILE, CHRISTMAS_ICON)):
+        done = play.update_shortcuts(day)
+        assert done.wait(30) == 0
+        assert all(has(link, new) and not has(link, old) for link in links)
+        assert play.update_shortcuts(day) is None  # nothing left to do, so no PowerShell at every start
+
+
+def test_shortcuts_with_another_icon_are_left_alone(desktop):
+    link = desktop / play.SHORTCUT_NAMES["both"]
+    link.write_bytes(r"C:\my own.ico".encode("utf-16-le"))
+    assert play.update_shortcuts(CHRISTMAS) is None
+
+
+def test_the_first_icon_is_replaced_too(desktop, monkeypatch):
+    old = ICON_FILE.with_name("icon.ico")  # 0.7.0 and 0.7.1
+    monkeypatch.setattr(play, "icon_for", lambda day: old)
+    play.make_shortcut("both")
+    monkeypatch.setattr(play, "icon_for", icon_for)
+    assert play.update_shortcuts(SUMMER).wait(30) == 0
+    assert has(desktop / play.SHORTCUT_NAMES["both"], ICON_FILE)
+
+
+def test_update_never_raises(monkeypatch):
+    def fail(*a):
+        raise OSError("no desktop")
+    monkeypatch.setattr(play, "shortcut_path", fail)
+    assert play.update_shortcuts(CHRISTMAS) is None

@@ -60,6 +60,7 @@ def play(tmp_path, monkeypatch):
         errors = []
         monkeypatch.setattr("tkinter.Tk.report_callback_exception",
                             lambda self, *exc: errors.append(exc))
+        monkeypatch.setattr(app, "update_shortcuts", lambda: None)  # not on the real desktop
         app.main()
         assert not errors
         return box

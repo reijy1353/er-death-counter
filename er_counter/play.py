@@ -7,12 +7,13 @@ import os
 import subprocess
 import sys
 import tkinter as tk
+from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
 from .memory import game_running
 from .settings import load_settings, save_launcher
-from .window import ICON_FILE, set_icon
+from .window import CHRISTMAS_ICON, ICON_FILE, icon_for, set_icon
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_FILE = ROOT / "settings.ini"
@@ -38,6 +39,17 @@ $l.WorkingDirectory = $env:ER_FOLDER
 if ($env:ER_ICON) { $l.SetIconLocation($env:ER_ICON, 0) }
 $l.Save()
 """
+
+ICON_SCRIPT = """
+$ErrorActionPreference = 'Stop'
+foreach ($path in $env:ER_LINKS -split '\\|') {
+  $folder = (New-Object -ComObject Shell.Application).Namespace([IO.Path]::GetDirectoryName($path))
+  $l = $folder.ParseName([IO.Path]::GetFileName($path)).GetLink
+  $l.SetIconLocation($env:ER_ICON, 0)
+  $l.Save()
+}
+"""
+OUR_ICONS = (ICON_FILE, CHRISTMAS_ICON, ICON_FILE.with_name("icon.ico"))  # icon.ico: 0.7.0 and 0.7.1
 
 
 def ask_launcher(parent: tk.Tk, current: str = "") -> str | None:
@@ -73,7 +85,7 @@ def make_shortcut(kind: str = "both", launcher: str = "") -> bool:
         target = Path(launcher)
         icon = launcher if target.suffix.lower() == ".exe" else ""  # a .bat has no icon of its own
     else:
-        target, icon = ROOT / ("play.bat" if kind == "both" else "run.bat"), str(ICON_FILE)
+        target, icon = ROOT / ("play.bat" if kind == "both" else "run.bat"), str(icon_for(date.today()))
     names = {"ER_LINK": str(link), "ER_TARGET": str(target), "ER_FOLDER": str(target.parent),
              "ER_ICON": icon}
     try:
@@ -86,6 +98,26 @@ def make_shortcut(kind: str = "both", launcher: str = "") -> bool:
         link.unlink(missing_ok=True)  # it starts as an empty file
         raise OSError("Windows didn't make the shortcut")
     return True
+
+
+def update_shortcuts(today: date | None = None) -> subprocess.Popen | None:
+    """Santa hat on or off for the shortcuts on the desktop. Doesn't wait for it. None = nothing to do.
+    A shortcut with an icon you picked yourself is left alone."""
+    wanted = icon_for(today or date.today())
+    try:
+        links = []
+        for kind in ("both", "counter"):
+            link = shortcut_path(kind)
+            data = link.read_bytes() if link.exists() else b""
+            if any(str(icon).encode("utf-16-le") in data for icon in OUR_ICONS if icon != wanted):
+                links.append(str(link))
+        if not links:
+            return None
+        return subprocess.Popen(["powershell", "-NoProfile", "-Command", ICON_SCRIPT],
+                                env={**os.environ, "ER_LINKS": "|".join(links), "ER_ICON": str(wanted)},
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError:
+        return None  # only a picture, not worth a message
 
 
 def start_counter() -> None:

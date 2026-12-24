@@ -17,6 +17,7 @@ from .fights import FightWatcher
 from .history import (folder_name, import_old_kills, move_history, old_history_path,
                       write_history)
 from .memory import DeathReader, DeathWatcher, NgWatcher, eac_running, game_running
+from .play import update_shortcuts
 from .settings import load_settings
 from .state import Store, run_label
 from .themes import NO_NAME
@@ -182,6 +183,7 @@ def main() -> None:
     mutex = single_instance()
     if mutex is None:
         return  # already running: a second copy would double-count every death
+    update_shortcuts()
     settings = load_settings(SETTINGS_FILE)
     settings_time = changed_at(SETTINGS_FILE)
     # Before loading: a broken state.json would be replaced by an empty one.
