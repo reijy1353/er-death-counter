@@ -7,18 +7,20 @@ import tkinter as tk
 from pathlib import Path
 
 from .fonts import ui_font
+from .play import ask_launcher, make_shortcut
 from .settings import (COLORS, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACITY, MODES, THEMES,
-                       color_code, load_settings, save_settings)
+                       color_code, load_settings, save_launcher, save_settings)
 from .state import CounterState
 from .themes import BG, DIM, TEXT
 from .ui import FG, SELECT, Overlay
+from .window import ICON_FILE, set_icon
 
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / "settings.ini"
-ICON_FILE = SETTINGS_FILE.with_name("extras") / "icon.ico"
-ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color")
+ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color", "Game")
 NAMES = {"one_line": "one line", "two_lines": "two lines", "faint": "always faint",
          "glow": "faint + glow", "hidden": "hidden until you die"}
 STEP = 0.05
+LONGEST_NAME = 24  # letters of the launcher's name that fit
 WIDTH, HEIGHT = 420, 130  # the preview's backdrop
 
 
@@ -32,17 +34,11 @@ def keep_in_front(window: tk.Toplevel, owner: tk.Tk) -> None:
     window.lift()
 
 
-def set_icon(root: tk.Tk, path: Path = ICON_FILE) -> None:
-    try:
-        root.iconbitmap(str(path))
-    except tk.TclError:
-        pass  # no icon file: the default one is fine
-
-
 class SettingsWindow:
     def __init__(self, root: tk.Tk, path: Path) -> None:
         self.root, self.path = root, path
         self.settings = load_settings(path)
+        self.saved_launcher = self.settings.launcher
         self.row = "Theme"
         self.colors = list(COLORS)
         if self.settings.color not in self.colors:
@@ -78,7 +74,8 @@ class SettingsWindow:
 
         buttons = tk.Frame(root, bg=BG)
         buttons.pack(pady=(12, 4))
-        for text, command in (("Fake death", self.fake_death), ("Save", self.save)):
+        for text, command in (("Fake death", self.fake_death), ("Save", self.save),
+                              ("Add to desktop", self.add_to_desktop)):
             tk.Button(buttons, text=text, command=command, font=(font, 11), bg=SELECT, fg=TEXT,
                       activebackground=FG, activeforeground=BG, relief="flat", padx=16,
                       takefocus=False).pack(side="left", padx=8)
@@ -135,6 +132,13 @@ class SettingsWindow:
         self._show()
 
     def change(self, delta: int) -> None:
+        if self.row == "Game":
+            launcher = ask_launcher(self.root, self.settings.launcher)
+            if launcher:
+                self.settings.launcher = launcher
+                self._help()
+                self._show()
+            return
         if self.row == "Strength":
             name, low = self._strength()
             value = round(getattr(self.settings, name) + delta * STEP, 2)
@@ -169,6 +173,9 @@ class SettingsWindow:
     def save(self) -> None:
         try:
             replaced = save_settings(self.path, self.settings)
+            if self.settings.launcher != self.saved_launcher:
+                replaced = save_launcher(self.path, self.settings.launcher) or replaced
+                self.saved_launcher = self.settings.launcher
         except OSError as e:
             self.status.config(text=f"Couldn't save: {e}", fg=color_code("red"))
         else:
@@ -176,6 +183,21 @@ class SettingsWindow:
             if replaced:
                 text = "Saved! Your old file was broken, a copy is in settings.ini.bak."
             self.status.config(text=text, fg=FG)
+
+    def add_to_desktop(self) -> None:
+        try:
+            text = ("Done! It's on your desktop, it starts the game and the counter." if make_shortcut()
+                    else "The shortcut is already on your desktop.")
+        except OSError as e:
+            self.status.config(text=f"Couldn't make the shortcut: {e}", fg=color_code("red"))
+        else:
+            self.status.config(text=text, fg=FG)
+
+    def _launcher_name(self) -> str:
+        name = Path(self.settings.launcher).name
+        if len(name) > LONGEST_NAME:
+            name = name[:LONGEST_NAME] + "…"
+        return name or "not set"
 
     # --- display -----------------------------------------------------------
     def _help(self) -> None:
@@ -185,6 +207,8 @@ class SettingsWindow:
         for row in ROWS:
             if row == "Strength":
                 text = f"{getattr(self.settings, self._strength()[0]):.2f}"
+            elif row == "Game":
+                text = self._launcher_name()
             else:
                 value = getattr(self.settings, self._option(row)[0])
                 text = NAMES.get(value, value)

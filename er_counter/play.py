@@ -1,0 +1,125 @@
+"""What play.bat runs: starts the counter and the game. Asks once what starts your game.
+Run with: python -m er_counter.play"""
+from __future__ import annotations
+
+import ctypes
+import os
+import subprocess
+import sys
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox
+
+from .memory import game_running
+from .settings import load_settings, save_launcher
+from .window import ICON_FILE, set_icon
+
+ROOT = Path(__file__).resolve().parent.parent
+SETTINGS_FILE = ROOT / "settings.ini"
+TITLE = "ER Death Counter"
+ANTICHEAT_EXE = "start_protected_game.exe"
+FILE_TYPES = [("Launchers", "*.exe *.bat *.cmd *.lnk"), ("All files", "*.*")]
+HOW_TO_PICK = ("Pick the file you start the game with. With a mod, that's the mod's own launcher.\n\n"
+               "It has to be the offline one: the counter can't read deaths while EasyAntiCheat is on.")
+
+
+def ask_launcher(parent: tk.Tk, current: str = "") -> str | None:
+    """The file you picked, or None if you cancelled."""
+    folder = Path(current).parent
+    while True:
+        picked = filedialog.askopenfilename(parent=parent, title="What do you start the game with?",
+                                            filetypes=FILE_TYPES,
+                                            initialdir=folder if current and folder.is_dir() else None)
+        if not picked:
+            return None
+        if Path(picked).name.lower() != ANTICHEAT_EXE:
+            return str(Path(picked))
+        messagebox.showwarning(TITLE, f"{ANTICHEAT_EXE} turns EasyAntiCheat on, and then the counter "
+                               "can't read your deaths. Pick another file.", parent=parent)
+
+
+def shortcut_path() -> Path:
+    """Asks Windows where the desktop is: OneDrive can move it."""
+    folder = ctypes.create_unicode_buffer(260)
+    if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, folder):  # 0x10 = the desktop
+        raise OSError("Windows can't find the desktop")
+    return Path(folder.value) / "ELDEN RING + Death Counter.lnk"
+
+
+def make_shortcut() -> bool:
+    """Put play.bat on the desktop. False = there already is one. Raises OSError."""
+    link = shortcut_path()
+    if link.exists():
+        return False
+    # Paths go in as variables, so quotes and $ in them can't break the command.
+    script = ("$ErrorActionPreference = 'Stop'; "
+              "$l = (New-Object -ComObject WScript.Shell).CreateShortcut($env:ER_LINK); "
+              "$l.TargetPath = $env:ER_TARGET; $l.WorkingDirectory = $env:ER_FOLDER; "
+              "$l.IconLocation = $env:ER_ICON; $l.Save()")
+    names = {"ER_LINK": str(link), "ER_TARGET": str(ROOT / "play.bat"), "ER_FOLDER": str(ROOT),
+             "ER_ICON": f"{ICON_FILE},0"}
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", script], env={**os.environ, **names},
+                       creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        pass
+    if not link.exists():
+        raise OSError("Windows didn't make the shortcut")
+    return True
+
+
+def start_counter() -> None:
+    subprocess.Popen([sys.executable, "-m", "er_counter"], cwd=ROOT)  # does nothing if it's already open
+
+
+def start_game(launcher: str) -> None:
+    os.startfile(launcher, cwd=str(Path(launcher).parent))
+
+
+def _try(root: tk.Tk, what: str, action, *args) -> None:
+    try:
+        action(*args)
+    except OSError as e:
+        messagebox.showerror(TITLE, f"{what}:\n{e}", parent=root)
+
+
+def _offer_shortcut(root: tk.Tk) -> None:
+    if not shortcut_path().exists() and messagebox.askyesno(
+            TITLE, "Put a shortcut on the desktop that starts the game and the counter?", parent=root):
+        make_shortcut()
+
+
+def _set_up(root: tk.Tk, old: str) -> str | None:
+    """Ask for the launcher and save it. None = cancelled."""
+    lost = f"This file is gone, maybe after a mod update:\n{old}\n\n" if old else ""
+    messagebox.showinfo(TITLE, lost + HOW_TO_PICK, parent=root)
+    launcher = ask_launcher(root, old)
+    if launcher is None:
+        return None
+    _try(root, "Couldn't save your choice, you'll be asked again next time",
+         save_launcher, SETTINGS_FILE, launcher)
+    if not old:
+        _try(root, "Couldn't make the shortcut", _offer_shortcut, root)
+    return launcher
+
+
+def main() -> None:
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)  # its questions shouldn't open behind other windows
+    set_icon(root)
+    try:
+        launcher = load_settings(SETTINGS_FILE).launcher
+        if not Path(launcher).is_file():
+            launcher = _set_up(root, launcher)
+        if launcher is None:
+            return
+        _try(root, "Couldn't start the counter", start_counter)
+        if not game_running():
+            _try(root, "Couldn't start the game", start_game, launcher)
+    finally:
+        root.destroy()
+
+
+if __name__ == "__main__":
+    main()

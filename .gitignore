@@ -5,7 +5,6 @@ __pycache__/
 state.json
 state.json.bak
 history.txt
-play.bat
 history/
 settings.ini
 recordings/

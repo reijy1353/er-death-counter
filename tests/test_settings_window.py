@@ -23,7 +23,7 @@ def open_window(tmp_path):
 
 
 def go_to(window, row):
-    for _ in range(5):
+    for _ in range(6):
         if window.row == row:
             return
         window.move(1)
@@ -42,12 +42,12 @@ def values(window, row, delta, times):
 def test_rows_wrap_around(open_window):
     window = open_window(theme="quiet")
     seen = []
-    for _ in range(6):
+    for _ in range(7):
         seen.append(window.row)
         window.move(1)
-    assert seen == ["Theme", "Look", "Behaviour", "Strength", "Color", "Theme"]
+    assert seen == ["Theme", "Look", "Behaviour", "Strength", "Color", "Game", "Theme"]
     window.move(-2)
-    assert window.row == "Color"
+    assert window.row == "Game"
 
 
 def test_values_wrap_around(open_window):
@@ -70,8 +70,8 @@ def test_strength_is_the_opacity_on_the_box(open_window):
 
 
 @pytest.mark.parametrize("settings, rows", [
-    (dict(theme="box"), ["Theme", "Strength", "Color"]),
-    (dict(theme="quiet", quiet_mode="hidden"), ["Theme", "Look", "Behaviour", "Color"]),
+    (dict(theme="box"), ["Theme", "Strength", "Color", "Game"]),
+    (dict(theme="quiet", quiet_mode="hidden"), ["Theme", "Look", "Behaviour", "Color", "Game"]),
 ])
 def test_rows_that_do_nothing_are_skipped(open_window, settings, rows):
     window = open_window(**settings)
@@ -192,3 +192,49 @@ def test_window_has_the_icon(open_window):
 def test_missing_icon_is_fine(open_window, tmp_path):
     window = open_window()
     settings_window.set_icon(window.root, tmp_path / "nope.ico")
+
+
+def pick(monkeypatch, *files):
+    """Fake file window; None = cancel."""
+    files = list(files)
+    monkeypatch.setattr(settings_window, "ask_launcher", lambda parent, current: files.pop(0))
+
+
+def test_game_row_shows_the_launcher(open_window, monkeypatch):
+    window = open_window()
+    label = window.value_labels["Game"]
+    assert label.cget("text") == "not set"
+    pick(monkeypatch, r"C:\Mod\Start.bat", None, r"C:\Mod\2 - Launch ELDEN RING Reforged.BAT")
+    window.click("Game", 1)
+    assert label.cget("text") == "Start.bat"
+    window.click("Game", -1)  # cancelled
+    assert label.cget("text") == "Start.bat"
+    window.change(1)
+    assert label.cget("text") == "2 - Launch ELDEN RING Re…"
+
+
+def test_only_save_writes_the_launcher(open_window, monkeypatch, tmp_path):
+    path = tmp_path / "settings.ini"
+    window = open_window()
+    pick(monkeypatch, r"C:\Mod\Start.bat")
+    window.click("Game", 1)
+    assert load_settings(path).launcher == ""
+    window.save()
+    assert load_settings(path).launcher == r"C:\Mod\Start.bat"
+    settings_window.save_launcher(path, r"C:\new.bat")  # play.bat asked again meanwhile
+    window.save()
+    assert load_settings(path).launcher == r"C:\new.bat"
+
+
+def test_add_to_desktop_button(open_window, monkeypatch):
+    window = open_window()
+    for answer, text in ((True, "on your desktop"), (False, "already")):
+        monkeypatch.setattr(settings_window, "make_shortcut", lambda: answer)
+        window.add_to_desktop()
+        assert text in window.status.cget("text")
+
+    def fail():
+        raise OSError("no desktop")
+    monkeypatch.setattr(settings_window, "make_shortcut", fail)
+    window.add_to_desktop()
+    assert "no desktop" in window.status.cget("text")

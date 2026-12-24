@@ -1,13 +1,24 @@
-"""Which app is in front, and should the box be visible right now?"""
+"""Which app is in front, should the box be visible right now, and the icon for our windows."""
 from __future__ import annotations
 
 import ctypes
 import os
+import tkinter as tk
 from ctypes import wintypes
+from pathlib import Path
 
 import psutil
 
 from .memory import GAME_EXE
+
+ICON_FILE = Path(__file__).resolve().parent.parent / "extras" / "icon.ico"
+
+
+def set_icon(root: tk.Tk, path: Path = ICON_FILE) -> None:
+    try:
+        root.iconbitmap(str(path))
+    except tk.TclError:
+        pass  # no icon file: the default one is fine
 
 
 def foreground_app() -> str | None:
