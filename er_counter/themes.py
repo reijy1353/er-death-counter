@@ -71,7 +71,8 @@ class QuietView(tk.Frame):
         self.bottom = tk.Label(self, bg=BG, anchor="e")
         self.note = tk.Label(self, bg=BG, fg=TEXT, anchor="e", font=(font, 10, "bold"))
 
-    def draw(self, state: CounterState, look: str, note: str, color: str) -> None:
+    def draw(self, state: CounterState, look: str, note: str, color: str,
+             side: str = "right") -> None:
         top, bottom = quiet_lines(look, state.boss, state.boss_deaths, state.total)
         self.top.config(text=top, fg=color)
         self.bottom.config(text=bottom, fg=TEXT if look == "two_lines" else color,
@@ -79,5 +80,6 @@ class QuietView(tk.Frame):
         self.note.config(text=note)
         for label, text in ((self.top, top), (self.bottom, bottom), (self.note, note)):
             label.pack_forget()
+            label.config(anchor="w" if side == "left" else "e")
             if text:
                 label.pack(fill="x")

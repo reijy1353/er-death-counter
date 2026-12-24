@@ -354,3 +354,9 @@ def test_deleting_the_settings_file_does_no_harm(play, calls, tmp_path, monkeypa
     monkeypatch.setattr(app, "SETTINGS_MS", 5)
     play([lambda b: (tmp_path / "settings.ini").unlink(), lambda b: None, ("deaths", 1)])
     assert '"total": 1' in text(tmp_path / "state.json")
+
+
+def test_messages_go_on_after_an_error(play, calls):
+    play(GLEB + [("deaths", "x"), ("fight_start", (77, None)), ("fight_end", None),
+                 ("fight_start", (1, "Margit")), ("fight_won", None)])
+    assert said(calls)[1:] == [NO_NAME, "Saved! F8 again = undo"]

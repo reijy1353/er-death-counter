@@ -168,3 +168,19 @@ def test_save_over_a_value_that_runs_into_the_next_line(tmp_path):
     save_settings(path, Settings(opacity=0.5))
     assert load_settings(path) == Settings(opacity=0.5)
     assert (tmp_path / "settings.ini.bak").read_text() == raw
+
+
+def test_replacing_a_broken_file_keeps_the_values_that_could_be_read(tmp_path):
+    path = write(tmp_path, "[overlay]\nopacity = 0.4\n  theme = box\nonly_over_game = no\n"
+                           "[bosses]\nauto_boss = no\n[backups]\nkeep = 50\n")
+    assert save_settings(path, Settings(opacity=0.5)) is True
+    assert load_settings(path) == Settings(
+        opacity=0.5, only_over_game=False, auto_boss=False, backups=50)
+
+
+def test_save_says_if_the_file_was_replaced(tmp_path):
+    path = tmp_path / "settings.ini"
+    assert save_settings(path, QUIET) is False
+    assert save_settings(path, Settings()) is False
+    path.write_text("no section here")
+    assert save_settings(path, QUIET) is True

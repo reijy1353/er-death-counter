@@ -159,11 +159,14 @@ class SettingsWindow:
 
     def save(self) -> None:
         try:
-            save_settings(self.path, self.settings)
+            replaced = save_settings(self.path, self.settings)
         except OSError as e:
             self.status.config(text=f"Couldn't save: {e}", fg=color_code("red"))
         else:
-            self.status.config(text="Saved! The counter changes by itself.", fg=FG)
+            text = "Saved! The counter changes by itself."
+            if replaced:
+                text = "Saved! Your old file was broken, a copy is in settings.ini.bak."
+            self.status.config(text=text, fg=FG)
 
     # --- display -----------------------------------------------------------
     def _help(self) -> None:

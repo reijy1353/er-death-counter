@@ -172,3 +172,10 @@ def test_preview_is_in_front_of_the_window(open_window):
         action()
         window.root.update()
         assert higher(window.root, window.preview.root) is window.preview.root
+
+
+def test_replacing_a_broken_file_is_mentioned(open_window, tmp_path):
+    window = open_window()
+    (tmp_path / "settings.ini").write_text("no section here")
+    window.save()
+    assert "settings.ini.bak" in window.status.cget("text")

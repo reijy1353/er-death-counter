@@ -189,3 +189,45 @@ def test_preview_leaves_the_position_alone(root):
     root.update()
     assert (window.winfo_x(), window.winfo_y()) == (300, 300)
     assert not window.bind("<Button-3>")
+
+
+def drag_to(root, widget, x, y):
+    """Drag the window so its left top corner lands on x, y."""
+    widget.event_generate("<ButtonPress-1>", rootx=root.winfo_x() + 5, rooty=root.winfo_y() + 5)
+    widget.event_generate("<B1-Motion>", rootx=x + 5, rooty=y + 5)
+    root.update()
+
+
+LONG = "Commander Niall and his very long name"
+
+
+@pytest.mark.parametrize("look", ["number", "one_line", "two_lines"])
+def test_dragged_text_keeps_its_outer_edge(make, root, look):
+    ov = make(theme="quiet", quiet_look=look)
+    long_name = CounterState()
+    long_name.set_boss(LONG)
+    screen = root.winfo_screenwidth()
+
+    def edges():
+        root.update()
+        return root.winfo_x(), root.winfo_x() + root.winfo_width(), root.winfo_y()
+
+    drag_to(root, ov.quiet.bottom, screen - root.winfo_width() - 30, 200)
+    assert edges()[1:] == (screen - 30, 200)
+    ov.render(long_name, "s", "Saved! F8 again = undo")
+    assert edges()[1:] == (screen - 30, 200)
+
+    ov.render(CounterState(), "s", None)
+    drag_to(root, ov.quiet.bottom, 30, 300)
+    ov.render(long_name, "s", "Saved! F8 again = undo")
+    assert edges()[::2] == (30, 300)
+    assert ov.quiet.bottom.cget("anchor") == "w"
+
+
+def test_dragged_text_stays_on_screen_as_a_box(make, root):
+    ov = make(theme="quiet", quiet_look="number")
+    screen = root.winfo_screenwidth()
+    drag_to(root, ov.quiet.bottom, screen - root.winfo_width() - 30, 200)
+    ov.apply(Settings())
+    root.update()
+    assert root.winfo_x() + root.winfo_width() == screen - 30

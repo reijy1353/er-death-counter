@@ -182,11 +182,21 @@ def _same_look(text: str, settings: Settings) -> bool:
     return all(getattr(saved, key) == getattr(settings, key) for key in _SAVED)
 
 
-def save_settings(path: Path, settings: Settings) -> None:
+def _fresh(settings: Settings, old: Settings) -> str:
+    """A new file with the look from settings and the rest from old."""
+    text = DEFAULT_TEXT
+    for key, value in (("only_over_game", "yes" if old.only_over_game else "no"),
+                       ("auto_boss", "yes" if old.auto_boss else "no"), ("keep", old.backups)):
+        text = re.sub(rf"^{key} = .*$", f"{key} = {value}", text, flags=re.MULTILINE)
+    return _edit(text.replace("\n", os.linesep), settings)
+
+
+def save_settings(path: Path, settings: Settings) -> bool:
     """Write the look into the file, keeping comments and everything else. Raises OSError.
-    A file that's too broken to edit is copied to settings.ini.bak and replaced."""
+    True = the file was too broken to edit: it's in settings.ini.bak now and a new one was made."""
     path = Path(path)
-    text = None
+    text, replaced = None, False
+    old = load_settings(path) if path.exists() else Settings()
     if path.exists():
         try:
             text = _edit(path.read_bytes().decode("utf-8-sig"), settings)
@@ -196,11 +206,13 @@ def save_settings(path: Path, settings: Settings) -> None:
             text = None
         if text is None:
             shutil.copy2(path, path.with_name(path.name + ".bak"))
+            replaced = True
     if text is None:
-        text = _edit(DEFAULT_TEXT.replace("\n", os.linesep), settings)
+        text = _fresh(settings, old)
     temp = path.with_name(path.name + ".tmp")
     try:
         temp.write_bytes(text.encode("utf-8"))
         os.replace(temp, path)  # the counter never sees a half-written file
     finally:
         temp.unlink(missing_ok=True)
+    return replaced

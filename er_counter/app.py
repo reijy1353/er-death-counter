@@ -40,7 +40,7 @@ STATUS_EAC = "EAC detected - manual mode (F9/F10)"
 STATUS_UNSUPPORTED = "Game version not supported - manual mode (F9/F10)"
 WAIT_FOR_CHARACTER = {"deaths", "other_deaths", "plus", "minus", "ng", "fight_start", "fight_rename",
                       "fight_won", "fight_end"}
-ERRORS = ("Error: ", "Auto error: ")  # how a status starts when something broke
+AUTO_ERROR = "Auto error: "
 MUTEX_NAME = "Local\\er_death_counter"
 
 
@@ -153,7 +153,7 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
         err = run_safely(tick)  # never let one bad read kill auto counting
         if err:
             watcher.feed(None)
-            set_status(f"Auto error: {err}")
+            set_status(AUTO_ERROR + err)
         stop.wait(POLL_SECONDS)
 
 
@@ -221,7 +221,7 @@ def main() -> None:
         """The most important thing to know right now, for themes without a status line."""
         if save_error:
             return save_error
-        if status.startswith(ERRORS):
+        if status.startswith(AUTO_ERROR):
             return status
         if store.state.boss is None and store.state.nameless is not None:
             return NO_NAME
@@ -376,6 +376,7 @@ def main() -> None:
                 if err:
                     status = f"Error: {err}"
                     render()
+                    overlay.say(status)  # once: the next kill or boss still gets its message
         except queue.Empty:
             pass
         finally:

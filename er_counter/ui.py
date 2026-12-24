@@ -81,6 +81,7 @@ class Overlay:
         self.auto_visible = True  # False while another app is in front
         self._popup: tk.Toplevel | None = None
         self._drag = (0, 0)
+        self._anchor = ("right", 0, 0)  # where you dragged it: (side, x of that side, y)
         self._shown: tuple[CounterState, str] = (CounterState(), "")
         self._message: str | None = None  # last message from render
         self._note = ""  # message on the quiet theme right now
@@ -129,11 +130,11 @@ class Overlay:
         state, status = self._shown
         color = color_code(self.settings.color)
         if self.settings.theme == "quiet":
-            self.quiet.draw(state, self.settings.quiet_look, self._note, color)
+            self.quiet.draw(state, self.settings.quiet_look, self._note, color, self._anchor[0])
         else:
             self.box.draw(state, status, color)
-        if not self._dragged and not self.preview:
-            self._snap_top_right()
+        if not self.preview:
+            self._place()
 
     # --- quiet theme: lighting up ------------------------------------------
     def glow(self) -> None:
@@ -190,6 +191,17 @@ class Overlay:
             self.root.after_cancel(self._light_job)
         self._light_job = None
 
+    def _place(self) -> None:
+        """Longer text grows towards the middle of the screen, not over the edge."""
+        if not self._dragged:
+            self._snap_top_right()
+            return
+        side, x, y = self._anchor
+        if side == "right":
+            self.root.update_idletasks()
+            x -= self.root.winfo_reqwidth()
+        self.root.geometry(f"+{x}+{y}")
+
     def _snap_top_right(self, margin: int = 20) -> None:
         self.root.update_idletasks()
         x = self.root.winfo_screenwidth() - self.root.winfo_reqwidth() - margin
@@ -225,7 +237,12 @@ class Overlay:
 
     def _drag_move(self, e: tk.Event) -> None:
         self._dragged = True
-        self.root.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
+        x, y = e.x_root - self._drag[0], e.y_root - self._drag[1]
+        width, screen = self.root.winfo_width(), self.root.winfo_screenwidth()
+        # % screen: about right on a second monitor too
+        left = (x + width // 2) % screen < screen // 2
+        self._anchor = ("left", x, y) if left else ("right", x + width, y)
+        self.root.geometry(f"+{x}+{y}")
 
     # --- search popup ------------------------------------------------------
     def open_search(self, bosses: list[str], on_pick: Callable[[str | None], None]) -> None:
