@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools" / "the-all-knowing"))
 from boss_health import HealthLog, HealthReader, summary  # noqa: E402
 
 SLOT, WORLD, CHR_SET, ENTRIES, BOSS = 0x1000, 0x100000, 0x200000, 0x210000, 0x300000
