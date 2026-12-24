@@ -183,7 +183,6 @@ def test_replacing_a_broken_file_is_mentioned(open_window, tmp_path):
 
 def test_window_has_the_icon(open_window):
     window = open_window()
-    window.root.iconbitmap(str(settings_window.ICON_FILE))  # raises if Windows can't read it
     get_icon = ctypes.windll.user32.SendMessageW
     get_icon.restype, get_icon.argtypes = ctypes.c_void_p, (ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t)
     assert get_icon(int(window.root.wm_frame(), 16), 0x7F, 1, 0)  # WM_GETICON, big

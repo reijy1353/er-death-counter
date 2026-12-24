@@ -3,6 +3,11 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.7.1 - not released yet
+
+- New icon: a goofy 3D skull. It wears a Santa hat in the counter's windows from December 1 to January 6
+- The first icon lives in `extras/the-forgotten-inbetween`, the flat drawings in `extras/2dimensional-lands`
+
 ## 0.7.0 - 2026-12-24
 
 - `play.bat` starts the counter and the game together. The first time it asks what you start the game with (your mod's launcher)

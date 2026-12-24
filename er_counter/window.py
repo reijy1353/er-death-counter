@@ -5,6 +5,7 @@ import ctypes
 import os
 import tkinter as tk
 from ctypes import wintypes
+from datetime import date
 from pathlib import Path
 
 import psutil
@@ -12,11 +13,18 @@ import psutil
 from .memory import GAME_EXE
 
 ICON_FILE = Path(__file__).resolve().parent.parent / "extras" / "icon.ico"
+CHRISTMAS_ICON = ICON_FILE.with_name("icon-christmas.ico")
 
 
-def set_icon(root: tk.Tk, path: Path = ICON_FILE) -> None:
+def icon_for(day: date) -> Path:
+    """The skull wears a Santa hat from December 1 to January 6."""
+    christmas = day.month == 12 or (day.month == 1 and day.day <= 6)
+    return CHRISTMAS_ICON if christmas else ICON_FILE
+
+
+def set_icon(root: tk.Tk, path: Path | None = None, today: date | None = None) -> None:
     try:
-        root.iconbitmap(str(path))
+        root.iconbitmap(str(path or icon_for(today or date.today())))
     except tk.TclError:
         pass  # no icon file: the default one is fine
 

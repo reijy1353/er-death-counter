@@ -1,7 +1,9 @@
 import tkinter as tk
+from datetime import date
 
 import pytest
 
+from er_counter import window
 from er_counter.settings import Settings
 from er_counter.ui import Overlay
 from er_counter.window import should_show
@@ -59,3 +61,24 @@ def test_f11_in_another_app_is_ignored(overlay):
     overlay.toggle()
     overlay.set_auto_visible(True)
     assert shown(overlay)
+
+
+@pytest.mark.parametrize("day, christmas", [
+    ((2026, 11, 30), False), ((2026, 12, 1), True), ((2026, 12, 31), True),
+    ((2027, 1, 1), True), ((2027, 1, 6), True), ((2027, 1, 7), False), ((2027, 7, 6), False)])
+def test_christmas_icon(day, christmas):
+    assert window.icon_for(date(*day)) == (window.CHRISTMAS_ICON if christmas else window.ICON_FILE)
+
+
+@pytest.mark.parametrize("day", [date(2026, 7, 1), date(2026, 12, 24)])
+def test_windows_can_read_both_icons(monkeypatch, day):
+    used = []
+
+    class Root:
+        def iconbitmap(self, path):
+            used.append(path)
+    window.set_icon(Root(), today=day)
+    assert used == [str(window.icon_for(day))]
+    root = tk.Tk()
+    root.iconbitmap(used[0])  # raises if Windows can't read it
+    root.destroy()

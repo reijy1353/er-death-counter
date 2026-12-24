@@ -13,7 +13,7 @@ from .settings import (COLORS, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACIT
 from .state import CounterState
 from .themes import BG, DIM, TEXT
 from .ui import FG, SELECT, Overlay
-from .window import ICON_FILE, set_icon
+from .window import set_icon
 
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / "settings.ini"
 ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color", "Game")
