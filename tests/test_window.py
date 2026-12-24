@@ -82,3 +82,9 @@ def test_windows_can_read_both_icons(monkeypatch, day):
     root = tk.Tk()
     root.iconbitmap(used[0])  # raises if Windows can't read it
     root.destroy()
+
+
+def test_icon_has_a_new_name():
+    """Windows remembers pictures by file name: icon.ico still shows the 0.7.0 skull on some PCs."""
+    assert window.ICON_FILE.name == "derpy.ico"
+    assert window.ICON_FILE.exists() and window.CHRISTMAS_ICON.exists()

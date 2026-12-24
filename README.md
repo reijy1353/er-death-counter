@@ -1,4 +1,4 @@
-<img src="extras/icon.png" width="128" alt="Goofy skull with its tongue out and tally marks on its forehead">
+<img src="extras/derpy.png" width="128" alt="Goofy skull with its tongue out and tally marks on its forehead">
 
 # ER Death Counter
 

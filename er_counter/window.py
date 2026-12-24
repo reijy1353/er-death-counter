@@ -12,8 +12,9 @@ import psutil
 
 from .memory import GAME_EXE
 
-ICON_FILE = Path(__file__).resolve().parent.parent / "extras" / "icon.ico"
-CHRISTMAS_ICON = ICON_FILE.with_name("icon-christmas.ico")
+# New picture = new file name: Windows keeps showing the old one for a name it knows.
+ICON_FILE = Path(__file__).resolve().parent.parent / "extras" / "derpy.ico"
+CHRISTMAS_ICON = ICON_FILE.with_name("derpy-christmas.ico")
 
 
 def icon_for(day: date) -> Path:
