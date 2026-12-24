@@ -181,7 +181,7 @@ def main() -> None:
     stop = threading.Event()
 
     root = tk.Tk()
-    overlay = Overlay(root, settings.opacity)
+    overlay = Overlay(root, settings)
     running = False  # is eldenring.exe open?
     status = STATUS_WAITING
     # unanswered new character; its events wait until you answer

@@ -2,6 +2,7 @@ import tkinter as tk
 
 import pytest
 
+from er_counter.settings import Settings
 from er_counter.ui import Overlay
 from er_counter.window import should_show
 
@@ -23,7 +24,7 @@ def test_should_show(only, running, front, current, expected):
 @pytest.fixture
 def overlay():
     root = tk.Tk()
-    yield Overlay(root, opacity=0.5)
+    yield Overlay(root, Settings(opacity=0.5))
     root.destroy()
 
 

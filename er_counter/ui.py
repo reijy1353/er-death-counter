@@ -1,12 +1,16 @@
 """Tkinter overlay: small always-on-top box + boss search popup."""
 from __future__ import annotations
 
+import time
 import tkinter as tk
 from typing import Callable
 
 from .bosses import search
 from .fonts import ui_font
+from .settings import COLORS, Settings, color_code
 from .state import CounterState
+from .themes import BG, DIM, NO_NAME, TEXT, BoxView, QuietView
+
 
 def _foreground_window() -> int:
     import ctypes
@@ -40,70 +44,151 @@ def _give_focus_back(hwnd: int) -> None:
         ctypes.windll.user32.SetForegroundWindow(hwnd)
 
 
-# Elden Ring menu palette
-BG = "#0d0c0a"  # near-black
-FG = "#c8b27a"  # pale menu gold
-TEXT = "#e9e0c9"  # parchment beige
-DIM = "#857d6c"  # faded
+FG = COLORS["gold"]  # popups
 SELECT = "#4a3f22"  # dark gold highlight
-RED = "#c8402f"
-NO_NAME = "Couldn't read the name - F7"
 NO_BOSS = "— No boss (exploring) —"
+
+BRIGHT = 0.95  # the quiet theme while it's lit up
+GLOW_MS = 4000
+MESSAGE_MS = 5000
+FADE_STEP, FADE_MS = 0.03, 30
 
 
 class Overlay:
-    def __init__(self, root: tk.Tk, opacity: float = 0.70) -> None:
+    def __init__(self, root: tk.Tk | tk.Toplevel, settings: Settings | None = None,
+                 preview: bool = False) -> None:
+        """preview = inside the settings window: can't be moved or closed, stays where it's put."""
         self.root = root
+        self.preview = preview
         self.font = ui_font()  # Cinzel (bundled) or Segoe UI if it can't load
         root.title("ER Death Counter")
         root.overrideredirect(True)
         root.attributes("-topmost", True)
-        root.attributes("-alpha", opacity)
-        root.configure(bg=FG)  # 1px gold showing around the inner frame = border
         self._dragged = False  # until the user drags it, keep the box in the top-right corner
 
-        inner = tk.Frame(root, bg=BG)
-        inner.pack(fill="both", expand=True, padx=1, pady=1)
-        self.boss_label = tk.Label(inner, bg=BG, fg=FG, font=(self.font, 14, "bold"))
-        self.divider = tk.Canvas(inner, bg=BG, height=12, highlightthickness=0, width=260)
-        self.count_label = tk.Label(inner, bg=BG, fg=TEXT, font=(self.font, 12))
-        self.status_label = tk.Label(inner, bg=BG, fg=DIM, font=(self.font, 9))
-        self.boss_label.pack(fill="x", padx=18, pady=(8, 0))
-        self.divider.pack(fill="x", padx=18, pady=2)
-        self.count_label.pack(fill="x", padx=18)
-        self.status_label.pack(fill="x", padx=18, pady=(2, 8))
-        self.divider.bind("<Configure>", lambda e: self._draw_divider())
-        for w in (root, inner, self.boss_label, self.divider, self.count_label, self.status_label):
-            w.bind("<ButtonPress-1>", self._drag_start)
-            w.bind("<B1-Motion>", self._drag_move)
-            w.bind("<Button-3>", lambda e: root.destroy())  # right-click = close
+        self.box = BoxView(root, self.font)
+        self.quiet = QuietView(root, self.font)
+        self.boss_label = self.box.boss_label
+        self.count_label = self.box.count_label
+        self.status_label = self.box.status_label
+        if not preview:
+            for w in (root, *self._all_widgets(root)):
+                w.bind("<ButtonPress-1>", self._drag_start)
+                w.bind("<B1-Motion>", self._drag_move)
+                w.bind("<Button-3>", lambda e: root.destroy())  # right-click = close
 
         self._user_hidden = False  # F11
         self.auto_visible = True  # False while another app is in front
         self._popup: tk.Toplevel | None = None
         self._drag = (0, 0)
+        self._shown: tuple[CounterState, str] = (CounterState(), "")
+        self._message: str | None = None  # last message from render
+        self._note = ""  # message on the quiet theme right now
+        self._note_job: str | None = None
+        self._light_job: str | None = None  # waiting to fade, or fading
+        self._light_until = 0.0
+        self.apply(settings or Settings())
+
+    def _all_widgets(self, parent: tk.Misc) -> list[tk.Misc]:
+        found = []
+        for child in parent.winfo_children():
+            found += [child, *self._all_widgets(child)]
+        return found
 
     # --- display -----------------------------------------------------------
-    def _draw_divider(self) -> None:
-        """Thin gold line with a small diamond in the middle, like Elden Ring menus."""
-        c = self.divider
-        c.delete("all")
-        w, mid = c.winfo_width(), c.winfo_width() // 2
-        c.create_line(0, 6, mid - 9, 6, fill=FG)
-        c.create_line(mid + 9, 6, w, 6, fill=FG)
-        c.create_polygon(mid, 1, mid + 5, 6, mid, 11, mid - 5, 6, fill=FG, outline=FG)
-
-    def render(self, state: CounterState, status: str) -> None:
-        if state.boss is None and state.nameless is not None:
-            self.boss_label.config(text=NO_NAME, fg=RED)
+    def apply(self, settings: Settings) -> None:
+        """Change the look, also while running."""
+        self.settings = settings
+        self._clear_note()
+        quiet = settings.theme == "quiet"
+        color = color_code(settings.color)
+        self.box.pack_forget()
+        self.quiet.pack_forget()
+        if quiet:
+            self.root.configure(bg=BG)
+            self.quiet.pack(fill="both", expand=True)
         else:
-            self.boss_label.config(text=state.boss or "No boss selected", fg=FG)
-        self.count_label.config(
-            text=f"Boss {state.boss_deaths}  ·  Session {state.session}  ·  Total {state.total}"
-        )
-        self.status_label.config(text=status)
-        if not self._dragged:
+            self.root.configure(bg=color)  # 1px showing around the box = border
+            self.box.pack(fill="both", expand=True, padx=1, pady=1)
+        self.root.attributes("-transparentcolor", BG if quiet else "")
+        self._rest()
+        self._draw()
+
+    def render(self, state: CounterState, status: str, message: str | None = None) -> None:
+        """message: worth knowing even without a status line, so the quiet theme shows it a moment."""
+        self._shown = (state, status)
+        if message != self._message:
+            self._message = message
+            if message:
+                self.say(message)
+            else:
+                self._clear_note()
+        self._draw()
+
+    def _draw(self) -> None:
+        state, status = self._shown
+        color = color_code(self.settings.color)
+        if self.settings.theme == "quiet":
+            self.quiet.draw(state, self.settings.quiet_look, self._note, color)
+        else:
+            self.box.draw(state, status, color)
+        if not self._dragged and not self.preview:
             self._snap_top_right()
+
+    # --- quiet theme: lighting up ------------------------------------------
+    def glow(self) -> None:
+        """Something happened (death, fight, kill)."""
+        if self.settings.theme == "quiet" and self.settings.quiet_mode != "faint":
+            self._light_up(GLOW_MS)
+
+    def say(self, text: str) -> None:
+        """Show text under the counts for a moment. The box has its status line for that."""
+        if self.settings.theme != "quiet":
+            return
+        self._clear_note()
+        self._note = text
+        self._note_job = self.root.after(MESSAGE_MS, self._note_over)
+        self._light_up(MESSAGE_MS)
+        self._draw()
+
+    def _note_over(self) -> None:
+        self._clear_note()
+        self._draw()
+
+    def _clear_note(self) -> None:
+        if self._note_job:
+            self.root.after_cancel(self._note_job)
+        self._note_job, self._note = None, ""
+
+    def _rest_opacity(self) -> float:
+        if self.settings.theme != "quiet":
+            return self.settings.opacity
+        return 0.0 if self.settings.quiet_mode == "hidden" else self.settings.quiet_opacity
+
+    def _light_up(self, ms: int) -> None:
+        self._light_until = max(self._light_until, time.monotonic() + ms / 1000)
+        self._cancel_light()
+        self.root.attributes("-alpha", max(BRIGHT, self._rest_opacity()))
+        left = int((self._light_until - time.monotonic()) * 1000)
+        self._light_job = self.root.after(max(1, left), self._fade)
+
+    def _fade(self) -> None:
+        opacity = float(self.root.attributes("-alpha")) - FADE_STEP
+        if opacity <= self._rest_opacity():
+            self._rest()
+            return
+        self.root.attributes("-alpha", opacity)
+        self._light_job = self.root.after(FADE_MS, self._fade)
+
+    def _rest(self) -> None:
+        self._cancel_light()
+        self._light_until = 0.0
+        self.root.attributes("-alpha", self._rest_opacity())
+
+    def _cancel_light(self) -> None:
+        if self._light_job:
+            self.root.after_cancel(self._light_job)
+        self._light_job = None
 
     def _snap_top_right(self, margin: int = 20) -> None:
         self.root.update_idletasks()
