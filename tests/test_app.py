@@ -1,4 +1,5 @@
 """Runs the whole app with a fake game and fake hotkeys, in a temp folder."""
+import gc
 import json
 
 import pytest
@@ -22,6 +23,7 @@ def play(tmp_path, monkeypatch):
     monkeypatch.setattr(app.keyboard, "unhook_all", lambda: None)
 
     def run(steps):
+        gc.collect()  # closed windows from earlier tests: tkinter crashes if the app's thread frees them
         box = {}
 
         class TestOverlay(Overlay):
