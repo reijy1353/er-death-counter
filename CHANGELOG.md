@@ -3,7 +3,7 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
-## 0.7.1 - not released yet
+## 0.7.1 - 2026-12-24
 
 - New icon: a goofy 3D skull. It wears a Santa hat in the counter's windows from December 1 to January 6
 - The first icon lives in `extras/the-forgotten-inbetween`, the flat drawings in `extras/2dimensional-lands`
