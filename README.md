@@ -1,6 +1,6 @@
 # ER Death Counter
 
-Small box on top of the game that counts Elden Ring deaths: per boss, this session, and total.
+Small box (or just text) on top of the game that counts Elden Ring deaths: per boss, this session, and total.
 Deaths, bosses and kills are read automatically from the game (offline / EasyAntiCheat off only).
 
 ## Run
@@ -37,15 +37,22 @@ If a kill isn't saved, press F8. Two-phase bosses and beating several bosses at 
 | F10 | -1 death (fix a mistake) |
 | F11 | Hide / show the box (only while the box could be showing) |
 
-To close it: right-click the box.
+To close it: right-click the box (or the letters in the quiet theme).
 
 ## Settings
 
-`settings.ini` is created on first launch (defaults are in `settings.ini.example`). Restart the counter after changing it. If your file is older and a setting is missing, copy the line from the example.
+Double-click `settings.bat`: arrows to scroll through the looks, Enter to save. The counter changes right away.
+
+You can also edit `settings.ini` by hand. It's created on first launch (defaults are in `settings.ini.example`). Restart the counter after changing `auto_boss` or `keep`, the rest works right away. If your file is older, saving once in `settings.bat` adds the missing look settings.
 
 | Setting | Does |
 |---------|------|
-| `opacity` | 0.2 = almost invisible, 1.0 = solid |
+| `theme` | `box` = the classic look, `quiet` = just text over the game |
+| `color` | `gold`, `white`, `red`, `blue`, or a color code like `#c8b27a` |
+| `opacity` | Box only: 0.2 = almost invisible, 1.0 = solid |
+| `quiet_look` | Quiet only: `number`, `one_line` or `two_lines` |
+| `quiet_mode` | Quiet only: `faint`, `glow` = faint but lights up when something happens, `hidden` = only shows then |
+| `quiet_opacity` | Quiet only: 0.1 = almost invisible, 1.0 = solid |
 | `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
 | `auto_boss` | `yes` = bosses are picked and saved by themselves, `no` = only with F7 and F8 |
 | `keep` | How many backups to keep, 0 = no backups |

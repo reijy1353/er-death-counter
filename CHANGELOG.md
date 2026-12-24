@@ -3,6 +3,14 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.6.0 - early access
+
+- Quiet theme: only text over the game, faint, and it lights up when you die, a fight starts or a boss is saved
+- `settings.bat` opens a small window: scroll through the looks with a live preview and save
+- Colors: gold, white, red, blue, or any color code
+- Changes to `[overlay]` in `settings.ini` work right away, no restart
+- The box is still the default
+
 ## 0.5.0 - 2026-12-22
 
 - Every start makes a backup of your counts and history in the `backups` folder, if something changed
