@@ -4,6 +4,8 @@ Like Gideon Ofnir, it watches every boss fight and writes it all down. Made for 
 
 Double-click `record.bat` and play (offline / EasyAntiCheat off only). It stops when the game closes, and it only reads the game's memory.
 
+`play-and-record.bat` does it all at once: the counter, the game and the recorder.
+
 | File in `recordings` | What's in it |
 |----------------------|--------------|
 | `<date>.txt` | The whole fight: health bars, deaths, and which flags the game turns on |
