@@ -3,6 +3,11 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.8.0 - not released yet
+
+- Choose which corner the counter sits in: "Corner" in `settings.bat`, or `corner` in `settings.ini`
+- The F7 search opens above the counter when there's no room below it
+
 ## 0.7.3 - 2026-12-24
 
 - "Add to desktop" in `settings.bat` lets you choose: game + counter, only the counter, or only the game

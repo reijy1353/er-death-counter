@@ -13,6 +13,7 @@ MIN_OPACITY, MIN_QUIET_OPACITY, MAX_OPACITY = 0.2, 0.1, 1.0
 THEMES = ("box", "quiet")
 LOOKS = ("number", "one_line", "two_lines")
 MODES = ("faint", "glow", "hidden")
+CORNERS = ("top_right", "top_left", "bottom_right", "bottom_left")
 COLORS = {"gold": "#c8b27a", "white": "#f2efe6", "red": "#c8402f", "blue": "#9fc3dc"}
 
 LAUNCHER_NOTE = "the file you start the game or mod with, for play.bat (it asks if this is empty)"
@@ -26,6 +27,8 @@ DEFAULT_TEXT = """\
 theme = box
 ; gold, white, red, blue, or a color code like #c8b27a
 color = gold
+; where it sits: top_right, top_left, bottom_right, bottom_left
+corner = top_right
 ; box only: 0.2 = almost invisible, 1.0 = solid
 opacity = 0.70
 ; quiet only: number, one_line, two_lines
@@ -62,6 +65,7 @@ class Settings:
     quiet_mode: str = "glow"
     quiet_opacity: float = 0.35
     color: str = "gold"
+    corner: str = "top_right"
     launcher: str = ""  # what play.bat starts
 
 
@@ -102,6 +106,7 @@ def _yes_no(text: str) -> bool:
 _VALUES = (
     ("overlay", "theme", "theme", _word(THEMES)),
     ("overlay", "color", "color", _color),
+    ("overlay", "corner", "corner", _word(CORNERS)),
     ("overlay", "opacity", "opacity", _opacity(MIN_OPACITY)),
     ("overlay", "quiet_look", "quiet_look", _word(LOOKS)),
     ("overlay", "quiet_mode", "quiet_mode", _word(MODES)),
@@ -112,7 +117,7 @@ _VALUES = (
     ("backups", "keep", "backups", lambda text: max(0, int(text))),
 )
 # What the settings window can change
-_SAVED = ("theme", "color", "opacity", "quiet_look", "quiet_mode", "quiet_opacity")
+_SAVED = ("theme", "color", "corner", "opacity", "quiet_look", "quiet_mode", "quiet_opacity")
 
 
 def _launcher(text: str) -> str:

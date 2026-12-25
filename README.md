@@ -60,6 +60,7 @@ You can also edit `settings.ini` by hand. It's created on first launch (defaults
 |---------|------|
 | `theme` | `box` = the classic look, `quiet` = just text over the game |
 | `color` | `gold`, `white`, `red`, `blue`, or a color code like `#c8b27a` |
+| `corner` | Where it sits: `top_right`, `top_left`, `bottom_right` or `bottom_left`. Dragging still works, until you restart or pick another corner |
 | `opacity` | Box only: 0.2 = almost invisible, 1.0 = solid |
 | `quiet_look` | Quiet only: `number`, `one_line` or `two_lines` |
 | `quiet_mode` | Quiet only: `faint`, `glow` = faint but lights up when something happens, `hidden` = only shows then |

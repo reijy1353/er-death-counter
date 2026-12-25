@@ -23,7 +23,7 @@ def open_window(tmp_path):
 
 
 def go_to(window, row):
-    for _ in range(6):
+    for _ in range(7):
         if window.row == row:
             return
         window.move(1)
@@ -42,10 +42,10 @@ def values(window, row, delta, times):
 def test_rows_wrap_around(open_window):
     window = open_window(theme="quiet")
     seen = []
-    for _ in range(7):
+    for _ in range(8):
         seen.append(window.row)
         window.move(1)
-    assert seen == ["Theme", "Look", "Behaviour", "Strength", "Color", "Game", "Theme"]
+    assert seen == ["Theme", "Look", "Behaviour", "Strength", "Color", "Corner", "Game", "Theme"]
     window.move(-2)
     assert window.row == "Game"
 
@@ -55,6 +55,14 @@ def test_values_wrap_around(open_window):
     assert values(window, "Look", 1, 3) == ["number", "one line", "two lines"]
     assert values(window, "Color", -1, 4) == ["blue", "red", "white", "gold"]
     assert window.settings == Settings(theme="quiet")
+
+
+def test_corner_row(open_window, tmp_path):
+    window = open_window()
+    assert values(window, "Corner", 1, 4) == ["top left", "bottom right", "bottom left", "top right"]
+    window.change(-1)
+    window.save()
+    assert load_settings(tmp_path / "settings.ini").corner == "bottom_left"
 
 
 def test_strength_stops_at_its_limits(open_window):
@@ -70,8 +78,8 @@ def test_strength_is_the_opacity_on_the_box(open_window):
 
 
 @pytest.mark.parametrize("settings, rows", [
-    (dict(theme="box"), ["Theme", "Strength", "Color", "Game"]),
-    (dict(theme="quiet", quiet_mode="hidden"), ["Theme", "Look", "Behaviour", "Color", "Game"]),
+    (dict(theme="box"), ["Theme", "Strength", "Color", "Corner", "Game"]),
+    (dict(theme="quiet", quiet_mode="hidden"), ["Theme", "Look", "Behaviour", "Color", "Corner", "Game"]),
 ])
 def test_rows_that_do_nothing_are_skipped(open_window, settings, rows):
     window = open_window(**settings)

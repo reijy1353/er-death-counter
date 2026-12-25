@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .fonts import ui_font
 from .play import ask_launcher, make_shortcut, update_shortcuts
-from .settings import (COLORS, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACITY, MODES, THEMES,
+from .settings import (COLORS, CORNERS, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACITY, MODES, THEMES,
                        color_code, load_settings, save_launcher, save_settings)
 from .state import CounterState
 from .themes import BG, DIM, TEXT
@@ -16,9 +16,10 @@ from .ui import FG, SELECT, Overlay
 from .window import set_icon
 
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / "settings.ini"
-ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color", "Game")
+ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color", "Corner", "Game")
 NAMES = {"one_line": "one line", "two_lines": "two lines", "faint": "always faint",
-         "glow": "faint + glow", "hidden": "hidden until you die"}
+         "glow": "faint + glow", "hidden": "hidden until you die",
+         **{corner: corner.replace("_", " ") for corner in CORNERS}}
 STEP = 0.05
 SHORTCUTS = {"both": "Game + counter", "counter": "Only the counter", "game": "Only the game"}
 LONGEST_NAME = 24  # letters of the launcher's name that fit
@@ -119,7 +120,8 @@ class SettingsWindow:
     def _option(self, row: str) -> tuple[str, tuple[str, ...]]:
         """(name in Settings, everything you can pick)"""
         return {"Theme": ("theme", THEMES), "Look": ("quiet_look", LOOKS),
-                "Behaviour": ("quiet_mode", MODES), "Color": ("color", tuple(self.colors))}[row]
+                "Behaviour": ("quiet_mode", MODES), "Color": ("color", tuple(self.colors)),
+                "Corner": ("corner", CORNERS)}[row]
 
     def _strength(self) -> tuple[str, float]:
         """(name in Settings, lowest value)"""
