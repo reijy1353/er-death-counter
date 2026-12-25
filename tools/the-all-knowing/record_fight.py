@@ -1,4 +1,5 @@
 """Writes down what the game's memory says during boss fights, to build boss detection (0.4.0).
+Bosses' health, and what multiplies it, also goes to recordings/health.txt.
 
 Only reads, and never while EasyAntiCheat runs. Waits for the game, stops when the game closes (or Ctrl+C).
 The spots below were found for one game version; the start-up check says if they don't fit.
@@ -12,11 +13,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path[:0] = [str(ROOT), str(HERE)]
 
 import pymem.process  # noqa: E402
 
+from boss_health import WORLD_NAMES, HealthLog, HealthReader, summary  # noqa: E402
 from er_counter.memory import GAME_EXE, DeathReader, eac_running, game_running  # noqa: E402
 
 FE_MAN, MSG_REPO, FLAG_MAN = 0x3D72910, 0x3D84588, 0x3D6F4D8  # pointers, from eldenring.exe's start
@@ -126,7 +129,51 @@ def flipped(old: bytes, new: bytes, group: int) -> list[str]:
     return out
 
 
+def health_reader(reader: DeathReader) -> HealthReader:
+    """Finds the list of characters by its class name, like the counter finds its objects."""
+    bosses = reader.boss_reader()
+    bosses.locate()
+    for slot in bosses._candidates or ():
+        if bosses._class_name(slot) in WORLD_NAMES:
+            return HealthReader(reader._pm, slot)
+    raise LookupError("can't find the list of characters")
+
+
+class HealthWatch:
+    """Boss health for health.txt. Its problems never stop the rest of the recording."""
+    EVERY, WAIT_AFTER_ERROR = 0.5, 5.0
+
+    def __init__(self, connect, path: Path, log) -> None:
+        self.connect, self.path, self.log = connect, path, log
+        self.reader, self.notes, self.next, self.said = None, HealthLog(), 0.0, None
+
+    def tick(self, bars: list[dict], now: float) -> None:
+        if not bars:
+            self.notes.clear()
+            return
+        if now < self.next:
+            return
+        self.next = now + self.EVERY
+        try:
+            self.reader = self.reader or self.connect()
+            for bar in bars:
+                name = bar["name"] or str(bar["id"])
+                health = self.reader.read(int(bar["handle"], 16))
+                if health is None:
+                    raise LookupError(f"can't find {name}")
+                if self.notes.feed(name, health, now):
+                    self.log("health", health)
+                    with self.path.open("a", encoding="utf-8") as f:
+                        f.write(f"{datetime.now():%Y-%m-%d %H:%M} | {summary(name, health)}\n")
+        except Exception as e:
+            self.next = now + self.WAIT_AFTER_ERROR
+            if self.said != str(e):
+                self.said = str(e)
+                self.log("health error", str(e))
+
+
 def record(game: Game, log) -> None:
+    health = HealthWatch(lambda: health_reader(game.reader), ROOT / "recordings" / "health.txt", log)
     log("start", game.snapshot())
     log("flag check", {n: game.flag(f) for f, n in KNOWN_FLAGS.items()})
     last, last_error, blocks, next_alive = None, None, {}, 0.0
@@ -139,6 +186,7 @@ def record(game: Game, log) -> None:
                 return
         try:
             snap = game.snapshot()
+            health.tick(snap.get("bars", []), now)
             if without_noise(snap) != last:
                 last = without_noise(snap)
                 log("change", snap)

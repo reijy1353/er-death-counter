@@ -35,7 +35,7 @@ You don't have to press anything:
 - You win: the kill is saved. F8 = undo.
 - Co-op: if your friend wins while you're down, that try was a win, so your death goes to "Other deaths".
 
-If a kill isn't saved, press F8. Two-phase bosses and beating several bosses at once aren't tested yet.
+If a kill isn't saved, press F8. Two-phase bosses work too. Beating several bosses at once isn't tested yet.
 
 ## Hotkeys
 
@@ -129,6 +129,10 @@ To go back to one:
 - Names you type that aren't in the list (mod bosses) are remembered and show up in search.
 - The game reports 0 deaths on loading screens, so on a brand new character the very first death
   isn't auto-counted. Press F9 once.
+
+## License
+
+The code is under the [MIT license](LICENSE). The font has its own license (see Credits), and the Elden Ring screenshots show the game, which belongs to its owners.
 
 ## Credits
 
