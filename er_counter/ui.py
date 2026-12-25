@@ -10,6 +10,7 @@ from .fonts import ui_font
 from .settings import COLORS, Settings, color_code
 from .state import CounterState
 from .themes import BG, DIM, NO_NAME, TEXT, BoxView, QuietView
+from .words import translate
 
 
 def _foreground_window() -> int:
@@ -52,6 +53,7 @@ BRIGHT = 0.95  # the quiet theme while it's lit up
 GLOW_MS = 4000
 MESSAGE_MS = 5000
 FADE_STEP, FADE_MS = 0.03, 30
+TITLE_BAR = 40  # about how much Windows adds to a popup's height
 
 
 class Overlay:
@@ -64,7 +66,7 @@ class Overlay:
         root.title("ER Death Counter")
         root.overrideredirect(True)
         root.attributes("-topmost", True)
-        self._dragged = False  # until the user drags it, keep the box in the top-right corner
+        self._dragged = False  # until the user drags it, keep the box in its corner
 
         self.box = BoxView(root, self.font)
         self.quiet = QuietView(root, self.font)
@@ -88,7 +90,8 @@ class Overlay:
         self._note_job: str | None = None
         self._light_job: str | None = None  # waiting to fade, or fading
         self._light_until = 0.0
-        self.apply(settings or Settings())
+        self.settings = settings or Settings()
+        self.apply(self.settings)
 
     def _all_widgets(self, parent: tk.Misc) -> list[tk.Misc]:
         found = []
@@ -99,6 +102,8 @@ class Overlay:
     # --- display -----------------------------------------------------------
     def apply(self, settings: Settings) -> None:
         """Change the look, also while running."""
+        if settings.corner != self.settings.corner:
+            self._dragged = False  # a new corner wins over where you dragged it
         self.settings = settings
         self._clear_note()
         quiet = settings.theme == "quiet"
@@ -130,9 +135,10 @@ class Overlay:
         state, status = self._shown
         color = color_code(self.settings.color)
         if self.settings.theme == "quiet":
-            self.quiet.draw(state, self.settings.quiet_look, self._note, color, self._anchor[0])
+            self.quiet.draw(state, self.settings.quiet_look, self._note, color, self._side(),
+                            self.settings.language)
         else:
-            self.box.draw(state, status, color)
+            self.box.draw(state, status, color, self.settings.language)
         if not self.preview:
             self._place()
 
@@ -191,10 +197,14 @@ class Overlay:
             self.root.after_cancel(self._light_job)
         self._light_job = None
 
+    def _side(self) -> str:
+        """The side of the screen it's on: "left" or "right"."""
+        return self._anchor[0] if self._dragged else self.settings.corner.split("_")[1]
+
     def _place(self) -> None:
         """Longer text grows towards the middle of the screen, not over the edge."""
         if not self._dragged:
-            self._snap_top_right()
+            self._snap_to_corner()
             return
         side, x, y = self._anchor
         if side == "right":
@@ -202,16 +212,23 @@ class Overlay:
             x -= self.root.winfo_reqwidth()
         self.root.geometry(f"+{x}+{y}")
 
-    def _snap_top_right(self, margin: int = 20) -> None:
+    def _snap_to_corner(self, margin: int = 20) -> None:
         self.root.update_idletasks()
-        x = self.root.winfo_screenwidth() - self.root.winfo_reqwidth() - margin
-        self.root.geometry(f"+{x}+{margin}")
+        x = y = margin
+        if self.settings.corner.endswith("right"):
+            x = self.root.winfo_screenwidth() - self.root.winfo_reqwidth() - margin
+        if self.settings.corner.startswith("bottom"):
+            y = self.root.winfo_screenheight() - self.root.winfo_reqheight() - margin
+        self.root.geometry(f"+{x}+{y}")
 
-    def _popup_xy(self, width: int = 380) -> tuple[int, int]:
-        """Just below the box, kept on screen when the box sits at the right edge."""
+    def _popup_xy(self, height: int, width: int = 380) -> tuple[int, int]:
+        """Just below the box, or above it when there's no room. Kept on screen at the right edge."""
         self.root.update_idletasks()  # real size, or the popup lands on top of the box
         x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - width - 10)
-        return x, self.root.winfo_y() + self.root.winfo_height() + 8
+        y = self.root.winfo_y() + self.root.winfo_height() + 8
+        if y + height + TITLE_BAR > self.root.winfo_screenheight():
+            y = max(0, self.root.winfo_y() - height - TITLE_BAR - 8)
+        return x, y
 
     def toggle(self) -> None:
         """F11. Ignored while auto-hidden: F11 in a browser means fullscreen, not our box."""
@@ -254,10 +271,11 @@ class Overlay:
         previous = _foreground_window()  # the game: give focus back when done
         pop = tk.Toplevel(self.root)
         self._popup = pop
-        pop.title("Pick a boss")
+        pop.title(translate("Pick a boss", self.settings.language))
+        no_boss = translate(NO_BOSS, self.settings.language)
         pop.attributes("-topmost", True)
         pop.configure(bg=BG)
-        x, y = self._popup_xy()
+        x, y = self._popup_xy(340)
         pop.geometry(f"380x340+{x}+{y}")
 
         tk.Label(pop, text="Type a boss name (Enter = pick, Esc = cancel)",
@@ -273,7 +291,7 @@ class Overlay:
         def refresh(*_: object) -> None:
             listbox.delete(0, "end")
             if not query.get().strip():
-                listbox.insert("end", NO_BOSS)  # F7 + Enter = deselect
+                listbox.insert("end", no_boss)  # F7 + Enter = deselect
                 listbox.itemconfig(0, fg=DIM)
             for name in search(query.get(), bosses):
                 listbox.insert("end", name)
@@ -300,7 +318,7 @@ class Overlay:
         def pick(*_: object) -> None:
             cur = listbox.curselection()
             name = listbox.get(cur[0]) if cur else query.get().strip()
-            if name == NO_BOSS:
+            if name == no_boss:
                 on_pick(None)
             elif name:  # no match -> typed text becomes a custom boss (Reforged)
                 on_pick(name)
@@ -333,7 +351,7 @@ class Overlay:
         pop.title("New character")
         pop.attributes("-topmost", True)
         pop.configure(bg=BG)
-        x, y = self._popup_xy()
+        x, y = self._popup_xy(260)
         pop.geometry(f"380x260+{x}+{y}")
 
         tk.Label(pop, text=f'New character: "{name}"', bg=BG, fg=FG,

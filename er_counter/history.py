@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .state import CounterState, Run
+from .words import translate
 
 OLD_KILL = re.compile(r"^(.+?)(?: \(NG\+\d+\))?: (\d+)$")  # line in a history file before 0.3.0
 
@@ -28,25 +29,26 @@ def folder_name(character: str, characters: list[str]) -> str:
     return f"{safe} ({before + 1})" if before else safe
 
 
-def _totals(boss: int, other: int) -> list[str]:
-    return ["", f"Boss deaths: {boss}", f"Other deaths: {other}", f"Total deaths: {boss + other}"]
+def _totals(boss: int, other: int, language: str) -> list[str]:
+    counts = {"Boss deaths": boss, "Other deaths": other, "Total deaths": boss + other}
+    return ["", *(f"{translate(name, language)}: {n}" for name, n in counts.items())]
 
 
-def run_text(run: Run) -> str:
+def run_text(run: Run, language: str = "english") -> str:
     lines, seen = [], {}
     for boss, deaths in run.kills:
         seen[boss] = seen.get(boss, 0) + 1
         again = f" ({seen[boss]})" if seen[boss] > 1 else ""
         second = f" ({run.second_names[boss]})" if boss in run.second_names else ""
         lines.append(f"{boss}{second}{again}: {deaths}")
-    return "\n".join(lines + _totals(run.boss_total, run.other)) + "\n"
+    return "\n".join(lines + _totals(run.boss_total, run.other, language)) + "\n"
 
 
-def totals_text(state: CounterState) -> str:
+def totals_text(state: CounterState, language: str = "english") -> str:
     runs = [(n, r) for n, r in sorted(state.runs.items()) if r.total or r.kills]
     lines = [f"{file_name(n)[:-4]}: {r.total}" for n, r in runs]
     return "\n".join(lines + _totals(sum(r.boss_total for _, r in runs),
-                                     sum(r.other for _, r in runs))) + "\n"
+                                     sum(r.other for _, r in runs), language)) + "\n"
 
 
 def _free_name(folder: Path) -> Path:
@@ -65,7 +67,8 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def write_history(history_dir: Path, folder: str, state: CounterState) -> None:
+def write_history(history_dir: Path, folder: str, state: CounterState,
+                  language: str = "english") -> None:
     """Bring the character's files up to date. A folder we didn't make is set aside, not overwritten."""
     if not any(r.total or r.kills for r in state.runs.values()) and not state.has_folder:
         return
@@ -76,10 +79,10 @@ def write_history(history_dir: Path, folder: str, state: CounterState) -> None:
     state.has_folder = True
     for n, run in state.runs.items():
         if run.kills:
-            _write(path / file_name(n), run_text(run))
+            _write(path / file_name(n), run_text(run, language))
         else:
             (path / file_name(n)).unlink(missing_ok=True)  # its only kill was undone
-    _write(path / "totals.txt", totals_text(state))
+    _write(path / "totals.txt", totals_text(state, language))
 
 
 def move_history(history_dir: Path, old: str, new: str) -> None:

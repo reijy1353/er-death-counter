@@ -4,6 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from .state import CounterState
+from .words import translate
 
 # Elden Ring menu palette
 BG = "#0d0c0a"  # near-black, see-through in the quiet theme
@@ -36,29 +37,32 @@ class BoxView(tk.Frame):
         c.create_line(mid + 9, 6, w, 6, fill=color)
         c.create_polygon(mid, 1, mid + 5, 6, mid, 11, mid - 5, 6, fill=color, outline=color)
 
-    def draw(self, state: CounterState, status: str, color: str) -> None:
+    def draw(self, state: CounterState, status: str, color: str,
+             language: str = "english") -> None:
         if color != self.color:
             self.color = color
             self._draw_divider()
         if state.boss is None and state.nameless is not None:
             self.boss_label.config(text=NO_NAME, fg=RED)
         else:
-            self.boss_label.config(text=state.boss or "No boss selected", fg=color)
+            self.boss_label.config(text=state.boss or translate("No boss selected", language), fg=color)
+        counts = {"Boss": state.boss_deaths, "Session": state.session, "Total": state.total}
         self.count_label.config(
-            text=f"Boss {state.boss_deaths}  ·  Session {state.session}  ·  Total {state.total}"
-        )
+            text="  ·  ".join(f"{translate(name, language)} {n}" for name, n in counts.items()))
         self.status_label.config(text=status)
 
 
-def quiet_lines(look: str, boss: str | None, boss_deaths: int, total: int) -> tuple[str, str]:
+def quiet_lines(look: str, boss: str | None, boss_deaths: int, total: int,
+                language: str = "english") -> tuple[str, str]:
     """(top, bottom) text. Without a boss the total takes over; empty = not shown."""
     if look == "number":
         return "", str(total if boss is None else boss_deaths)
+    total_text = f"{translate('Total', language)} {total}"
     if boss is None:
-        return "", f"Total {total}"
+        return "", total_text
     if look == "one_line":
         return "", f"{boss}  ·  {boss_deaths}"
-    return boss, f"{boss_deaths}  ·  Total {total}"
+    return boss, f"{boss_deaths}  ·  {total_text}"
 
 
 class QuietView(tk.Frame):
@@ -72,8 +76,8 @@ class QuietView(tk.Frame):
         self.note = tk.Label(self, bg=BG, fg=TEXT, anchor="e", font=(font, 10, "bold"))
 
     def draw(self, state: CounterState, look: str, note: str, color: str,
-             side: str = "right") -> None:
-        top, bottom = quiet_lines(look, state.boss, state.boss_deaths, state.total)
+             side: str = "right", language: str = "english") -> None:
+        top, bottom = quiet_lines(look, state.boss, state.boss_deaths, state.total, language)
         self.top.config(text=top, fg=color)
         self.bottom.config(text=bottom, fg=TEXT if look == "two_lines" else color,
                            font=(self.font, self.SIZES[look], "bold"))

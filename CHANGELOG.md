@@ -3,6 +3,13 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.8.0 - 2026-12-25
+
+- Choose which corner the counter sits in: "Corner" in `settings.bat`, or `corner` in `settings.ini`
+- New language: Elden Rong, for people who want way too much Elden Ring in their death counter. "Language" in `settings.bat`, English stays the default
+- The preview in `settings.bat` shows the counter in its corner, on real Elden Ring screenshots. Click the picture for the next one
+- The F7 search opens above the counter when there's no room below it
+
 ## 0.7.3 - 2026-12-24
 
 - "Add to desktop" in `settings.bat` lets you choose: game + counter, only the counter, or only the game
