@@ -8,6 +8,8 @@ theme = box
 color = gold
 ; where it sits: top_right, top_left, bottom_right, bottom_left
 corner = top_right
+; english, or elden_rong (English with way too much Elden Ring in it)
+language = english
 ; box only: 0.2 = almost invisible, 1.0 = solid
 opacity = 0.70
 ; quiet only: number, one_line, two_lines

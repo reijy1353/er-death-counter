@@ -10,6 +10,7 @@ from .fonts import ui_font
 from .settings import COLORS, Settings, color_code
 from .state import CounterState
 from .themes import BG, DIM, NO_NAME, TEXT, BoxView, QuietView
+from .words import translate
 
 
 def _foreground_window() -> int:
@@ -134,9 +135,10 @@ class Overlay:
         state, status = self._shown
         color = color_code(self.settings.color)
         if self.settings.theme == "quiet":
-            self.quiet.draw(state, self.settings.quiet_look, self._note, color, self._side())
+            self.quiet.draw(state, self.settings.quiet_look, self._note, color, self._side(),
+                            self.settings.language)
         else:
-            self.box.draw(state, status, color)
+            self.box.draw(state, status, color, self.settings.language)
         if not self.preview:
             self._place()
 
@@ -269,7 +271,8 @@ class Overlay:
         previous = _foreground_window()  # the game: give focus back when done
         pop = tk.Toplevel(self.root)
         self._popup = pop
-        pop.title("Pick a boss")
+        pop.title(translate("Pick a boss", self.settings.language))
+        no_boss = translate(NO_BOSS, self.settings.language)
         pop.attributes("-topmost", True)
         pop.configure(bg=BG)
         x, y = self._popup_xy(340)
@@ -288,7 +291,7 @@ class Overlay:
         def refresh(*_: object) -> None:
             listbox.delete(0, "end")
             if not query.get().strip():
-                listbox.insert("end", NO_BOSS)  # F7 + Enter = deselect
+                listbox.insert("end", no_boss)  # F7 + Enter = deselect
                 listbox.itemconfig(0, fg=DIM)
             for name in search(query.get(), bosses):
                 listbox.insert("end", name)
@@ -315,7 +318,7 @@ class Overlay:
         def pick(*_: object) -> None:
             cur = listbox.curselection()
             name = listbox.get(cur[0]) if cur else query.get().strip()
-            if name == NO_BOSS:
+            if name == no_boss:
                 on_pick(None)
             elif name:  # no match -> typed text becomes a custom boss (Reforged)
                 on_pick(name)

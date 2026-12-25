@@ -3,27 +3,32 @@ Run with: python -m er_counter.settings_window"""
 from __future__ import annotations
 
 import ctypes
+import random
 import tkinter as tk
 from pathlib import Path
 
 from .fonts import ui_font
 from .play import ask_launcher, make_shortcut, update_shortcuts
-from .settings import (COLORS, CORNERS, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACITY, MODES, THEMES,
+from .settings import (COLORS, CORNERS, LANGUAGES, LOOKS, MAX_OPACITY, MIN_OPACITY, MIN_QUIET_OPACITY, MODES, THEMES,
                        color_code, load_settings, save_launcher, save_settings)
 from .state import CounterState
 from .themes import BG, DIM, TEXT
 from .ui import FG, SELECT, Overlay
 from .window import set_icon
+from .words import translate
 
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / "settings.ini"
-ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color", "Corner", "Game")
+BACKGROUNDS = SETTINGS_FILE.with_name("extras") / "backgrounds"  # any 480x270 .png in here is used
+ROWS = ("Theme", "Look", "Behaviour", "Strength", "Color", "Corner", "Language", "Game")
 NAMES = {"one_line": "one line", "two_lines": "two lines", "faint": "always faint",
          "glow": "faint + glow", "hidden": "hidden until you die",
+         "english": "English", "elden_rong": "Elden Rong",
          **{corner: corner.replace("_", " ") for corner in CORNERS}}
 STEP = 0.05
 SHORTCUTS = {"both": "Game + counter", "counter": "Only the counter", "game": "Only the game"}
 LONGEST_NAME = 24  # letters of the launcher's name that fit
-WIDTH, HEIGHT = 420, 130  # the preview's backdrop
+WIDTH, HEIGHT = 480, 270  # the preview's backdrop
+MARGIN = 10  # between the preview and the edge of the backdrop
 
 
 
@@ -46,7 +51,6 @@ class SettingsWindow:
         if self.settings.color not in self.colors:
             self.colors.append(self.settings.color)  # your own code from the file
         font = ui_font()
-        root.title("ER Death Counter settings")
         set_icon(root)
         root.configure(bg=BG)
         root.resizable(False, False)
@@ -56,6 +60,10 @@ class SettingsWindow:
         for i, color in enumerate(("#1c2016", "#5d6b3a", "#c9c6a8")):  # cave, grass, sky
             self.backdrop.create_rectangle(i * WIDTH / 3, 0, (i + 1) * WIDTH / 3, HEIGHT,
                                            fill=color, outline="")
+        self.pictures = sorted(BACKGROUNDS.glob("*.png"))
+        random.shuffle(self.pictures)
+        self.next_picture()
+        self.backdrop.bind("<Button-1>", lambda e: self.next_picture())
 
         self.row_widgets: dict[str, list[tk.Label]] = {}
         self.value_labels: dict[str, tk.Label] = {}
@@ -76,11 +84,14 @@ class SettingsWindow:
 
         buttons = tk.Frame(root, bg=BG)
         buttons.pack(pady=(12, 4))
+        self.buttons: dict[str, tk.Button] = {}
         for text, command in (("Fake death", self.fake_death), ("Save", self.save),
                               ("Add to desktop", self.show_desktop_menu)):
-            tk.Button(buttons, text=text, command=command, font=(font, 11), bg=SELECT, fg=TEXT,
-                      activebackground=FG, activeforeground=BG, relief="flat", padx=16,
-                      takefocus=False).pack(side="left", padx=8)
+            button = tk.Button(buttons, text=text, command=command, font=(font, 11), bg=SELECT,
+                               fg=TEXT, activebackground=FG, activeforeground=BG, relief="flat",
+                               padx=16, takefocus=False)
+            button.pack(side="left", padx=8)
+            self.buttons[text] = button
         self.desktop_menu = tk.Menu(root, tearoff=False, font=(font, 11), bg=SELECT, fg=TEXT,
                                     activebackground=FG, activeforeground=BG)
         for kind, text in SHORTCUTS.items():
@@ -109,6 +120,19 @@ class SettingsWindow:
         if self.settings.quiet_mode == "hidden":
             self.preview.glow()
 
+    def next_picture(self) -> None:
+        """Another screenshot behind the preview. Without pictures the plain colors stay."""
+        while self.pictures:
+            path = self.pictures.pop(0)
+            try:
+                self.picture = tk.PhotoImage(master=self.root, file=str(path))
+            except tk.TclError:
+                continue  # can't be opened: don't try it again
+            self.pictures.append(path)
+            self.backdrop.delete("picture")
+            self.backdrop.create_image(0, 0, image=self.picture, anchor="nw", tags="picture")
+            return
+
     # --- what the rows do --------------------------------------------------
     def _enabled(self, row: str) -> bool:
         """Rows that would change nothing on this theme are greyed out."""
@@ -121,7 +145,8 @@ class SettingsWindow:
         """(name in Settings, everything you can pick)"""
         return {"Theme": ("theme", THEMES), "Look": ("quiet_look", LOOKS),
                 "Behaviour": ("quiet_mode", MODES), "Color": ("color", tuple(self.colors)),
-                "Corner": ("corner", CORNERS)}[row]
+                "Corner": ("corner", CORNERS),
+                "Language": ("language", LANGUAGES)}[row]
 
     def _strength(self) -> tuple[str, float]:
         """(name in Settings, lowest value)"""
@@ -182,7 +207,7 @@ class SettingsWindow:
         except OSError as e:
             self.status.config(text=f"Couldn't save: {e}", fg=color_code("red"))
         else:
-            text = "Saved! The counter changes by itself."
+            text = self._say("Saved! The counter changes by itself.")
             if replaced:
                 text = "Saved! Your old file was broken, a copy is in settings.ini.bak."
             self.status.config(text=text, fg=FG)
@@ -209,7 +234,7 @@ class SettingsWindow:
         except OSError as e:
             self.status.config(text=f"Couldn't make the shortcut: {e}", fg=color_code("red"))
             return
-        text = (f"Done! On your desktop: {SHORTCUTS[kind].lower()}." if made
+        text = (f"Done! On your desktop: {self._say(SHORTCUTS[kind]).lower()}." if made
                 else "It's already on your desktop. Delete it first if it doesn't work.")
         if picked:
             text += " Save to remember the launcher."
@@ -219,13 +244,21 @@ class SettingsWindow:
         name = Path(self.settings.launcher).name
         if len(name) > LONGEST_NAME:
             name = name[:LONGEST_NAME] + "…"
-        return name or "not set"
+        return name or self._say("not set")
 
     # --- display -----------------------------------------------------------
+    def _say(self, text: str) -> str:
+        return translate(text, self.settings.language)
+
     def _help(self) -> None:
-        self.status.config(text="Arrows = choose  ·  Enter = save  ·  Esc = close", fg=DIM)
+        self.status.config(text=self._say("Arrows = choose  ·  Enter = save  ·  Esc = close  ·  Click the picture = next one"), fg=DIM)
 
     def _show(self) -> None:
+        self.root.title(self._say("ER Death Counter settings"))
+        for text, button in self.buttons.items():
+            button.config(text=self._say(text))
+        for i, text in enumerate(SHORTCUTS.values()):
+            self.desktop_menu.entryconfig(i, label=self._say(text))
         for row in ROWS:
             if row == "Strength":
                 text = f"{getattr(self.settings, self._strength()[0]):.2f}"
@@ -233,18 +266,22 @@ class SettingsWindow:
                 text = self._launcher_name()
             else:
                 value = getattr(self.settings, self._option(row)[0])
-                text = NAMES.get(value, value)
+                text = self._say(NAMES.get(value, value))
             self.value_labels[row].config(text=text)
+            self.row_widgets[row][0].config(text=self._say(row))
             color = (FG if row == self.row else TEXT) if self._enabled(row) else SELECT
             for widget in self.row_widgets[row]:
                 widget.config(fg=color, bg="#1f1b12" if row == self.row else BG)
 
     def _place_preview(self) -> None:
-        """Middle of the backdrop."""
+        """In its corner of the backdrop, like on the real screen."""
         window = self.preview.root
         window.update_idletasks()
-        x = self.backdrop.winfo_rootx() + (WIDTH - window.winfo_reqwidth()) // 2
-        y = self.backdrop.winfo_rooty() + (HEIGHT - window.winfo_reqheight()) // 2
+        x, y = self.backdrop.winfo_rootx() + MARGIN, self.backdrop.winfo_rooty() + MARGIN
+        if self.settings.corner.endswith("right"):
+            x += WIDTH - window.winfo_reqwidth() - 2 * MARGIN
+        if self.settings.corner.startswith("bottom"):
+            y += HEIGHT - window.winfo_reqheight() - 2 * MARGIN
         window.geometry(f"+{x}+{y}")
 
     def _own_preview(self) -> None:

@@ -52,7 +52,7 @@ To close it: right-click the box (or the letters in the quiet theme).
 
 ## Settings
 
-Double-click `settings.bat`: arrows to scroll through the looks, Enter to save. The counter changes right away.
+Double-click `settings.bat`: arrows to scroll through the looks, Enter to save. The counter changes right away. The preview sits on real screenshots, click the picture for the next one.
 
 You can also edit `settings.ini` by hand. It's created on first launch (defaults are in `settings.ini.example`). Restart the counter after changing `auto_boss` or `keep`, the rest works right away. If your file is older, saving once in `settings.bat` adds the missing look settings.
 
@@ -61,6 +61,7 @@ You can also edit `settings.ini` by hand. It's created on first launch (defaults
 | `theme` | `box` = the classic look, `quiet` = just text over the game |
 | `color` | `gold`, `white`, `red`, `blue`, or a color code like `#c8b27a` |
 | `corner` | Where it sits: `top_right`, `top_left`, `bottom_right` or `bottom_left`. Dragging still works, until you restart or pick another corner |
+| `language` | `english`, or `elden_rong` (see below) |
 | `opacity` | Box only: 0.2 = almost invisible, 1.0 = solid |
 | `quiet_look` | Quiet only: `number`, `one_line` or `two_lines` |
 | `quiet_mode` | Quiet only: `faint`, `glow` = faint but lights up when something happens, `hidden` = only shows then |
@@ -69,6 +70,29 @@ You can also edit `settings.ini` by hand. It's created on first launch (defaults
 | `auto_boss` | `yes` = bosses are picked and saved by themselves, `no` = only with F7 and F8 |
 | `keep` | How many backups to keep, 0 = no backups |
 | `launcher` | The file `play.bat` starts the game with. Empty = it asks |
+
+## Elden Rong
+
+The "Language" row in `settings.bat` has a second language: Elden Rong. It started as a typo. It only changes the words you see, everything works the same. Errors stay in normal English.
+
+| Elden Rong | Means |
+|------------|-------|
+| Roundtable Fold | The settings window |
+| Great Rune: The Golden Border / Maidenless Mode | Theme: box / quiet |
+| Drip: only the pain / straight sword / twinblade | Look: number / one line / two lines |
+| Poise: always hollow / hollow + grace / hidden, ambush ahead | Behaviour: always faint / faint + glow / hidden until you die |
+| Vigor | Strength: how see-through it is |
+| Dye | Color |
+| Grace Site | Corner |
+| Tongue | Language, to go back to English |
+| Fog Gate | Game: the file `play.bat` starts |
+| Foul Tarnished | "Fake death" button |
+| Rest at Grace | "Save" button |
+| Summon to desktop | "Add to desktop" button: the suffering = the game, the shame = the counter |
+| Foe, Shame, Total shame | Deaths to this boss, this session, in total |
+| Deaths to great enemies | Boss deaths |
+| Gravity, the Undefeated | Other deaths |
+| YOU DIED | Total deaths |
 
 ## History
 

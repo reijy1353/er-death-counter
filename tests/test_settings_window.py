@@ -23,7 +23,7 @@ def open_window(tmp_path):
 
 
 def go_to(window, row):
-    for _ in range(7):
+    for _ in range(8):
         if window.row == row:
             return
         window.move(1)
@@ -42,10 +42,11 @@ def values(window, row, delta, times):
 def test_rows_wrap_around(open_window):
     window = open_window(theme="quiet")
     seen = []
-    for _ in range(8):
+    for _ in range(9):
         seen.append(window.row)
         window.move(1)
-    assert seen == ["Theme", "Look", "Behaviour", "Strength", "Color", "Corner", "Game", "Theme"]
+    assert seen == ["Theme", "Look", "Behaviour", "Strength", "Color", "Corner", "Language",
+                    "Game", "Theme"]
     window.move(-2)
     assert window.row == "Game"
 
@@ -78,8 +79,9 @@ def test_strength_is_the_opacity_on_the_box(open_window):
 
 
 @pytest.mark.parametrize("settings, rows", [
-    (dict(theme="box"), ["Theme", "Strength", "Color", "Corner", "Game"]),
-    (dict(theme="quiet", quiet_mode="hidden"), ["Theme", "Look", "Behaviour", "Color", "Corner", "Game"]),
+    (dict(theme="box"), ["Theme", "Strength", "Color", "Corner", "Language", "Game"]),
+    (dict(theme="quiet", quiet_mode="hidden"), ["Theme", "Look", "Behaviour", "Color", "Corner", "Language",
+                                                  "Game"]),
 ])
 def test_rows_that_do_nothing_are_skipped(open_window, settings, rows):
     window = open_window(**settings)
@@ -273,3 +275,36 @@ def test_only_the_game_asks_for_a_missing_launcher(open_window, monkeypatch, tmp
     assert window.value_labels["Game"].cget("text") == "Start.bat"
     assert "Save" in window.status.cget("text")
     assert load_settings(tmp_path / "settings.ini").launcher == ""
+
+
+def test_preview_sits_in_the_chosen_corner(open_window):
+    window = open_window(corner="bottom_left")
+    p, b = window.preview.root, window.backdrop
+    window.root.update()
+    assert p.winfo_x() - b.winfo_rootx() == settings_window.MARGIN
+    assert b.winfo_rooty() + b.winfo_height() - p.winfo_y() - p.winfo_height() == settings_window.MARGIN
+    window.click("Corner", 1)  # top right
+    window.root.update()
+    assert p.winfo_y() - b.winfo_rooty() == settings_window.MARGIN
+    assert b.winfo_rootx() + b.winfo_width() - p.winfo_x() - p.winfo_width() == settings_window.MARGIN
+
+
+def test_every_picture_fits_and_comes_by(open_window):
+    window = open_window()
+    files = set(settings_window.BACKGROUNDS.glob("*.png"))
+    seen = set()
+    for _ in files:
+        assert (window.picture.width(), window.picture.height()) == (settings_window.WIDTH, settings_window.HEIGHT)
+        seen.add(window.pictures[-1])
+        window.next_picture()
+    assert files and seen == files
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_no_usable_pictures_is_fine(open_window, monkeypatch, tmp_path, broken):
+    if broken:
+        (tmp_path / "broken.png").write_text("not a picture")
+    monkeypatch.setattr(settings_window, "BACKGROUNDS", tmp_path)
+    window = open_window()
+    window.next_picture()
+    assert not window.backdrop.find_withtag("picture")

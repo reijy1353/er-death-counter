@@ -23,6 +23,7 @@ from .state import Store, run_label
 from .themes import NO_NAME
 from .ui import Overlay
 from .window import foreground_app, should_show
+from .words import translate
 
 DATA_DIR = Path(__file__).resolve().parent.parent
 STATE_FILE = DATA_DIR / "state.json"
@@ -206,18 +207,21 @@ def main() -> None:
     def folder(name: str | None) -> str:
         return folder_name(name, list(store.characters)) if name else NO_CHARACTER
 
+    def say(text: str | None) -> str | None:
+        return translate(text, settings.language) if text else text
+
     def render() -> None:
         parts = [pending["name"]] if pending["name"] else [store.current, run_label(store.state.run)]
         undo = "Saved! F8 again = undo" if store.state.can_undo and not pending["name"] else None
         if save_error:
             parts.append(save_error)
         elif undo and status in (STATUS_READING, STATUS_NO_BOSSES):
-            parts.append(undo)
+            parts.append(say(undo))
         else:
-            parts += [status, undo]
+            parts += [say(status), say(undo)]
         if backup_error:
             parts.append(f"Backup failed: {backup_error}")
-        overlay.render(store.state, " · ".join(p for p in parts if p), message(undo))
+        overlay.render(store.state, " · ".join(p for p in parts if p), say(message(undo)))
 
     def message(undo: str | None) -> str | None:
         """The most important thing to know right now, for themes without a status line."""
@@ -236,7 +240,8 @@ def main() -> None:
     def changed() -> None:
         nonlocal save_error
         # Counts are safe in state.json even if a .txt can't be written; the next change retries.
-        save_error = run_safely(write_history, HISTORY_DIR, folder(store.current), store.state)
+        save_error = run_safely(write_history, HISTORY_DIR, folder(store.current), store.state,
+                                settings.language)
         store.save(STATE_FILE)
         render()
 
@@ -401,8 +406,11 @@ def main() -> None:
         settings_time = now
         new = load_settings(SETTINGS_FILE)
         if new != settings:
+            new_language = new.language != settings.language
             settings = new
             overlay.apply(settings)
+            if new_language:
+                changed()  # the status line and the history files too
 
     def watch_settings() -> None:
         run_safely(update_settings)
