@@ -17,7 +17,7 @@ CORNERS = ("top_right", "top_left", "bottom_right", "bottom_left")
 LANGUAGES = ("english", "elden_rong")
 COLORS = {"gold": "#c8b27a", "white": "#f2efe6", "red": "#c8402f", "blue": "#9fc3dc"}
 
-LAUNCHER_NOTE = "the file you start the game or mod with, for play.bat (it asks if this is empty)"
+LAUNCHER_NOTE = "the file you start the game or mod with (it asks if this is empty)"
 
 DEFAULT_TEXT = """\
 ; Easier: open settings.bat, pick what you like and save.
@@ -76,7 +76,7 @@ class Settings:
     language: str = "english"
     close_with_game: bool = True
     close_time: float = 30.0  # seconds: a crashed or restarted game is back before that
-    launcher: str = ""  # what play.bat starts
+    launcher: str = ""  # what starts the game
 
 
 def color_code(color: str) -> str:

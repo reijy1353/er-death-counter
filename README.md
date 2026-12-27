@@ -9,13 +9,13 @@ Deaths, bosses and kills are read automatically from the game (offline / EasyAnt
 
 | File | Does |
 |------|------|
-| `run.bat` | Starts only the counter |
-| `play.bat` | Starts the counter and the game |
+| `run_counter.bat` | Starts only the counter |
+| `run_game_and_counter.bat` | Starts the counter and the game |
 | `settings.bat` | Opens the settings |
 
 Drag the box with the mouse to move it.
 
-The first time, `play.bat` asks which file you start the game with. With a mod, pick the mod's own launcher, the offline one.
+The first time, `run_game_and_counter.bat` asks which file you start the game with. With a mod, pick the mod's own launcher, the offline one.
 It can also put a shortcut on your desktop. Deleted it? "Add to desktop" in `settings.bat` makes a new one: game + counter, only the counter, or only the game.
 
 First time on a new PC:
@@ -71,7 +71,7 @@ You can also edit `settings.ini` by hand. It's created on first launch (defaults
 | `keep` | How many backups to keep, 0 = no backups |
 | `close_with_game` | `yes` = the counter closes by itself after the game does, `no` = it stays open |
 | `close_time` | How many seconds it waits before closing, 30 if you don't change it. 0 = right away (it can take up to 5 seconds to notice that the game is gone) |
-| `launcher` | The file `play.bat` starts the game with. Empty = it asks |
+| `launcher` | The file you start the game with, for `run_game_and_counter.bat`. Empty = it asks |
 
 ## Elden Rong
 
@@ -87,7 +87,7 @@ The "Language" row in `settings.bat` has a second language: Elden Rong. It start
 | Dye | Color |
 | Grace Site | Corner |
 | Tongue | Language, to go back to English |
-| Fog Gate | Game: the file `play.bat` starts |
+| Fog Gate | Game: the file `run_game_and_counter.bat` starts |
 | Foul Tarnished | "Fake death" button |
 | Rest at Grace | "Save" button |
 | Summon to desktop | "Add to desktop" button: the suffering = the game, the shame = the counter |
@@ -125,7 +125,7 @@ To go back to one:
 ## Notes
 
 - If EasyAntiCheat is running, the game memory is never touched; F9/F10 still work.
-- If hotkeys do nothing while the game is focused, run `run.bat` as administrator.
+- If hotkeys do nothing while the game is focused, run `run_counter.bat` as administrator.
 - Every character (read from the game) has its own counts and history. A new character name asks once: new character, or renamed from an old one?
 - Session resets every launch; everything else is saved in `state.json`.
 - Switching bosses with F7 keeps each boss's count, so you can come back later.

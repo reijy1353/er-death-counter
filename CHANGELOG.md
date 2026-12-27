@@ -3,6 +3,11 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.9.1 - 2026-12-27
+
+- Clearer names: `run.bat` is `run_counter.bat` now, and `play.bat` is `run_game_and_counter.bat`
+- Desktop shortcuts don't need those files anymore. Old ones change by themselves the first time you start the counter with a new file
+
 ## 0.9.0 - 2026-12-27
 
 - Two bosses with the same name in different places don't share deaths anymore

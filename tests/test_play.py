@@ -120,7 +120,9 @@ def test_errors_are_shown_and_the_rest_goes_on(world, monkeypatch, broken):
 def test_real_shortcut(tmp_path, monkeypatch, folder):
     root = tmp_path / folder
     root.mkdir()
-    (root / "play.bat").write_text("")
+    python = root / ".venv" / "Scripts" / "pythonw.exe"
+    python.parent.mkdir(parents=True)
+    python.write_text("")
     (root / "icon.ico").write_text("")
     link = root / "game.lnk"
     monkeypatch.setattr(play, "ROOT", root)
@@ -129,10 +131,11 @@ def test_real_shortcut(tmp_path, monkeypatch, folder):
     assert play.make_shortcut() is True
     read = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $i = ''; " \
            "$l = (New-Object -ComObject Shell.Application).Namespace($env:FOLDER).ParseName('game.lnk').GetLink; " \
-           "$n = $l.GetIconLocation([ref]$i); ConvertTo-Json @($l.Path, $l.WorkingDirectory, $i, $n)"
+           "$n = $l.GetIconLocation([ref]$i); ConvertTo-Json @($l.Path, $l.Arguments, $l.WorkingDirectory, $i, $n)"
     out = subprocess.run(["powershell", "-NoProfile", "-Command", read], capture_output=True,
                          env={**os.environ, "FOLDER": str(root)}).stdout.decode("utf-8-sig")
-    assert json.loads(out) == [str(root / "play.bat"), str(root), str(root / "icon.ico"), 0]
+    assert json.loads(out) == [
+        str(python), "-m er_counter.play", str(root), str(root / "icon.ico"), 0]
     before = link.read_bytes()
     assert play.make_shortcut() is False  # never replaces one
     assert link.read_bytes() == before
@@ -183,13 +186,16 @@ def test_replaced_broken_settings_are_mentioned(world):
     assert world.log[-1] == world.launcher
 
 
-@pytest.mark.parametrize("kind, launcher, target, icon", [
-    ("both", "", play.ROOT / "play.bat", str(icon_for(date.today()))),
-    ("counter", "", play.ROOT / "run.bat", str(icon_for(date.today()))),
-    ("game", r"C:\Mod\Game.EXE", r"C:\Mod\Game.EXE", r"C:\Mod\Game.EXE"),
-    ("game", r"C:\Mod\Start.bat", r"C:\Mod\Start.bat", ""),  # a bat has no icon of its own
+PYTHONW = play.ROOT / ".venv" / "Scripts" / "pythonw.exe"
+
+
+@pytest.mark.parametrize("kind, launcher, target, args, folder, icon", [
+    ("both", "", PYTHONW, "-m er_counter.play", play.ROOT, str(icon_for(date.today()))),
+    ("counter", "", PYTHONW, "-m er_counter", play.ROOT, str(icon_for(date.today()))),
+    ("game", r"C:\Mod\Game.EXE", r"C:\Mod\Game.EXE", "", r"C:\Mod", r"C:\Mod\Game.EXE"),
+    ("game", r"C:\Mod\Start.bat", r"C:\Mod\Start.bat", "", r"C:\Mod", ""),  # a bat has no icon of its own
 ])
-def test_what_each_shortcut_starts(tmp_path, monkeypatch, kind, launcher, target, icon):
+def test_what_each_shortcut_starts(tmp_path, monkeypatch, kind, launcher, target, args, folder, icon):
     link = tmp_path / "x.lnk"
     seen = {}
 
@@ -200,7 +206,7 @@ def test_what_each_shortcut_starts(tmp_path, monkeypatch, kind, launcher, target
     monkeypatch.setattr(play.subprocess, "run", run)
     assert play.make_shortcut(kind, launcher) is True
     assert (seen["ER_LINK"], seen["ER_TARGET"], seen["ER_ICON"]) == (str(link), str(target), icon)
-    assert seen["ER_FOLDER"] == str(Path(target).parent)
+    assert (seen["ER_FOLDER"], seen["ER_ARGS"]) == (str(folder), args)
 
 
 def test_shortcut_names_are_different():
@@ -263,3 +269,56 @@ def test_update_never_raises(monkeypatch):
         raise OSError("no desktop")
     monkeypatch.setattr(play, "shortcut_path", fail)
     assert play.update_shortcuts(CHRISTMAS) is None
+
+
+def old_shortcut(link, bat, icon):
+    """Like the ones from before 0.9.1, which started a .bat."""
+    names = {"ER_LINK": str(link), "ER_TARGET": str(bat), "ER_ARGS": "", "ER_FOLDER": str(bat.parent),
+             "ER_ICON": str(icon)}
+    subprocess.run(["powershell", "-NoProfile", "-Command", play.SHORTCUT_SCRIPT], check=True,
+                   env={**os.environ, **names})
+
+
+def look(link):
+    read = "$i = ''; $f = (New-Object -ComObject Shell.Application).Namespace((Split-Path $env:LINK)); " \
+           "$l = $f.ParseName((Split-Path $env:LINK -Leaf)).GetLink; " \
+           "[void]$l.GetIconLocation([ref]$i); ConvertTo-Json @($l.Path, $l.Arguments, $l.WorkingDirectory, $i)"
+    return json.loads(subprocess.run(["powershell", "-NoProfile", "-Command", read], capture_output=True,
+                                     env={**os.environ, "LINK": str(link)}).stdout)
+
+
+def test_old_shortcuts_dont_need_the_bat_files_anymore(desktop, monkeypatch):
+    root = desktop / "counter"
+    python = root / ".venv" / "Scripts" / "pythonw.exe"
+    python.parent.mkdir(parents=True)
+    for file in (python, root / "play.bat", root / "run.bat", root / "mine.ico"):
+        file.write_text("")
+    monkeypatch.setattr(play, "ROOT", root)
+    both, counter = (desktop / play.SHORTCUT_NAMES[kind] for kind in ("both", "counter"))
+    old_shortcut(both, root / "play.bat", CHRISTMAS_ICON)
+    old_shortcut(counter, root / "run.bat", root / "mine.ico")
+    (root / "play.bat").unlink(), (root / "run.bat").unlink()  # renamed in 0.9.1
+    assert play.update_shortcuts(SUMMER).wait(30) == 0
+    assert look(both) == [str(python), "-m er_counter.play", str(root), str(ICON_FILE)]
+    assert look(counter) == [str(python), "-m er_counter", str(root), str(root / "mine.ico")]  # your icon stays
+    assert play.update_shortcuts(SUMMER) is None
+
+
+def test_shortcuts_of_another_folder_are_left_alone(desktop, monkeypatch):
+    other = desktop / "other"
+    other.mkdir()
+    (other / "run.bat").write_text("")
+    link = desktop / play.SHORTCUT_NAMES["counter"]
+    old_shortcut(link, other / "run.bat", other / "mine.ico")
+    assert play.update_shortcuts(SUMMER) is None
+
+
+def test_nothing_depends_on_the_names_of_the_bat_files():
+    """So they can be renamed. Only the README tells people about them."""
+    bats = [bat.name for bat in play.ROOT.glob("*.bat")]
+    assert len(bats) == 3
+    files = [*play.ROOT.glob("er_counter/*.py"), *play.ROOT.glob("tools/*/*.bat"),
+             play.ROOT / "settings.ini.example"]
+    for file in files:
+        code = file.read_text(encoding="utf-8")
+        assert not [bat for bat in bats if bat != "settings.bat" and bat in code], file

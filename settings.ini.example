@@ -34,5 +34,5 @@ keep = 10
 close_with_game = yes
 ; how many seconds it waits before that, 0 = close right away
 close_time = 30
-; the file you start the game or mod with, for play.bat (it asks if this is empty)
+; the file you start the game or mod with (it asks if this is empty)
 launcher =

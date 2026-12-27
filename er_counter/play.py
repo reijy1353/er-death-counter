@@ -1,4 +1,4 @@
-"""What play.bat runs: starts the counter and the game. Asks once what starts your game.
+"""Starts the counter and the game. Asks once what starts your game.
 Run with: python -m er_counter.play"""
 from __future__ import annotations
 
@@ -35,17 +35,31 @@ $ErrorActionPreference = 'Stop'
 $folder = (New-Object -ComObject Shell.Application).Namespace([IO.Path]::GetDirectoryName($env:ER_LINK))
 $l = $folder.ParseName([IO.Path]::GetFileName($env:ER_LINK)).GetLink
 $l.Path = $env:ER_TARGET
+if ($env:ER_ARGS) { $l.Arguments = $env:ER_ARGS }
 $l.WorkingDirectory = $env:ER_FOLDER
 if ($env:ER_ICON) { $l.SetIconLocation($env:ER_ICON, 0) }
 $l.Save()
 """
 
-ICON_SCRIPT = """
+# Shortcuts start Python themselves, so the .bat files can have any name.
+MODULES = {"both": "er_counter.play", "counter": "er_counter"}
+OLD_TARGETS = {"both": "play.bat", "counter": "run.bat"}  # what they started before 0.9.1
+
+# One line per shortcut: its path | what it started before 0.9.1 | what it starts now
+UPDATE_SCRIPT = """
 $ErrorActionPreference = 'Stop'
-foreach ($path in $env:ER_LINKS -split '\\|') {
+foreach ($line in $env:ER_LINKS -split "`n") {
+  $path, $old, $arguments = $line -split '\\|'
   $folder = (New-Object -ComObject Shell.Application).Namespace([IO.Path]::GetDirectoryName($path))
   $l = $folder.ParseName([IO.Path]::GetFileName($path)).GetLink
-  $l.SetIconLocation($env:ER_ICON, 0)
+  $icon = ''
+  [void]$l.GetIconLocation([ref]$icon)
+  if (($env:ER_OUR_ICONS -split '\\|') -contains $icon) { $l.SetIconLocation($env:ER_ICON, 0) }
+  if ($l.Path -eq $old) {
+    $l.Path = $env:ER_TARGET
+    $l.Arguments = $arguments
+    $l.WorkingDirectory = $env:ER_FOLDER  # a new Path changes it
+  }
   $l.Save()
 }
 """
@@ -67,6 +81,10 @@ def ask_launcher(parent: tk.Tk, current: str = "") -> str | None:
                                "can't read your deaths. Pick another file.", parent=parent)
 
 
+def _python() -> Path:
+    return ROOT / ".venv" / "Scripts" / "pythonw.exe"
+
+
 def shortcut_path(kind: str = "both") -> Path:
     """Asks Windows where the desktop is: OneDrive can move it."""
     folder = ctypes.create_unicode_buffer(260)
@@ -82,11 +100,12 @@ def make_shortcut(kind: str = "both", launcher: str = "") -> bool:
     if link.exists():
         return False
     if kind == "game":
-        target = Path(launcher)
+        target, args, folder = Path(launcher), "", Path(launcher).parent
         icon = launcher if target.suffix.lower() == ".exe" else ""  # a .bat has no icon of its own
     else:
-        target, icon = ROOT / ("play.bat" if kind == "both" else "run.bat"), str(icon_for(date.today()))
-    names = {"ER_LINK": str(link), "ER_TARGET": str(target), "ER_FOLDER": str(target.parent),
+        target, args, folder = _python(), f"-m {MODULES[kind]}", ROOT
+        icon = str(icon_for(date.today()))
+    names = {"ER_LINK": str(link), "ER_TARGET": str(target), "ER_ARGS": args, "ER_FOLDER": str(folder),
              "ER_ICON": icon}
     try:
         done = subprocess.run(["powershell", "-NoProfile", "-Command", SHORTCUT_SCRIPT],
@@ -101,23 +120,30 @@ def make_shortcut(kind: str = "both", launcher: str = "") -> bool:
 
 
 def update_shortcuts(today: date | None = None) -> subprocess.Popen | None:
-    """Santa hat on or off for the shortcuts on the desktop. Doesn't wait for it. None = nothing to do.
-    A shortcut with an icon you picked yourself is left alone."""
+    """Keep the shortcuts on the desktop working: Santa hat on or off, and no .bat file in them.
+    Doesn't wait for it. None = nothing to do. An icon you picked yourself stays."""
     wanted = icon_for(today or date.today())
     try:
         links = []
-        for kind in ("both", "counter"):
-            link = shortcut_path(kind)
+        for kind, module in MODULES.items():
+            link, old = shortcut_path(kind), ROOT / OLD_TARGETS[kind]
             data = link.read_bytes() if link.exists() else b""
-            if any(str(icon).encode("utf-16-le") in data for icon in OUR_ICONS if icon != wanted):
-                links.append(str(link))
+            wrong_icon = any(_mentions(data, icon) for icon in OUR_ICONS if icon != wanted)
+            if wrong_icon or _mentions(data, ROOT) and _mentions(data, old.name):
+                links.append(f"{link}|{old}|-m {module}")
         if not links:
             return None
-        return subprocess.Popen(["powershell", "-NoProfile", "-Command", ICON_SCRIPT],
-                                env={**os.environ, "ER_LINKS": "|".join(links), "ER_ICON": str(wanted)},
-                                creationflags=subprocess.CREATE_NO_WINDOW)
+        names = {"ER_LINKS": "\n".join(links), "ER_ICON": str(wanted), "ER_TARGET": str(_python()),
+                 "ER_FOLDER": str(ROOT),
+                 "ER_OUR_ICONS": "|".join(map(str, OUR_ICONS))}
+        return subprocess.Popen(["powershell", "-NoProfile", "-Command", UPDATE_SCRIPT],
+                                env={**os.environ, **names}, creationflags=subprocess.CREATE_NO_WINDOW)
     except OSError:
-        return None  # only a picture, not worth a message
+        return None  # the counter works without it
+
+
+def _mentions(shortcut: bytes, text: object) -> bool:
+    return str(text).encode("utf-16-le") in shortcut
 
 
 def start_counter() -> None:
