@@ -393,9 +393,7 @@ def test_locked_settings_file_keeps_the_look_and_is_read_later(play, calls, tmp_
 @pytest.fixture
 def closed(play, tmp_path, monkeypatch):
     """closed(steps): did the counter close by itself before the last step?"""
-    monkeypatch.setattr(app, "GAME_GONE_SECONDS", 0.03)
-
-    def run(steps, ini=""):
+    def run(steps, ini="[game]\nclose_time = 0.03\n"):
         (tmp_path / "settings.ini").write_text(ini)
         reached = []
         play(steps + [lambda b: None, lambda b: reached.append(1)])
@@ -415,14 +413,45 @@ def test_stays_open_before_the_game_starts(closed):
     assert not closed([OFF, OFF, OFF])
 
 
-def test_stays_open_when_the_game_is_restarted(closed, monkeypatch):
-    monkeypatch.setattr(app, "GAME_GONE_SECONDS", 0.5)
-    assert not closed([ON, OFF, ON, OFF, OFF])
+def test_stays_open_when_the_game_is_restarted(closed):
+    assert not closed([ON, OFF, ON, OFF, OFF], "[game]\nclose_time = 0.5\n")
+
+
+def test_close_time_zero_closes_right_away(closed):
+    assert closed([ON, OFF], "[game]\nclose_time = 0\n")
+    assert not closed([ON, OFF, OFF, OFF], "")  # 30 seconds
 
 
 def test_close_with_game_can_be_turned_off(closed):
-    assert not closed([ON, OFF, OFF, OFF], "[game]\nclose_with_game = no\n")
+    assert not closed([ON, OFF, OFF, OFF], "[game]\nclose_with_game = no\nclose_time = 0\n")
 
 
 def test_stays_open_while_it_asks_about_a_character(closed):
     assert not closed(GLEB + [ON, ("reading", ("bagdan", 9)), OFF, OFF, OFF])
+
+
+def sentinel(number, place):
+    return ("fight_start", (1, "Tree Sentinel", "Tree Sentinel", number, place))
+
+
+def test_two_bosses_with_the_same_name(play, tmp_path):
+    play(GLEB + [sentinel(1, "Limgrave"), ("deaths", 2), ("fight_end", None),
+                 sentinel(2, "Bridge of Sacrifice"), boss_is("Tree Sentinel"), ("deaths", 1),
+                 ("fight_rename", (5, "Second")), ("fight_won", None),
+                 sentinel(1, "Limgrave"), ("fight_won", None)])
+    assert text(tmp_path / "history" / "gleb" / "game.txt").splitlines()[:2] == [
+        "Tree Sentinel (Second) (Bridge of Sacrifice): 1", "Tree Sentinel (Limgrave): 2"]
+
+
+def test_f7_gives_back_the_right_one_of_two(play, tmp_path):
+    play(GLEB + [sentinel(1, "Limgrave"), ("deaths", 2), ("fight_end", None),
+                 sentinel(2, "Bridge"), ("search", None), lambda b: b["pick"](None),
+                 ("search", None), boss_is("Tree Sentinel"), ("deaths", 1), ("fight_won", None)])
+    assert "Tree Sentinel (Bridge): 1" in text(tmp_path / "history" / "gleb" / "game.txt")
+
+
+def test_typed_name_gets_the_number_too(play, tmp_path):
+    play(GLEB + [("fight_start", (77, None, None, 5, "Cave")), ("deaths", 2), ("search", None),
+                 lambda b: b["pick"]("Weird Boss"), ("fight_won", None)])
+    run = json.loads(text(tmp_path / "state.json"))["characters"]["gleb"]["runs"]["0"]
+    assert run["kills"] == [["Weird Boss#5", 2]] and run["places"] == {"Weird Boss#5": "Cave"}

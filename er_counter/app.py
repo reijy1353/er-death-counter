@@ -79,7 +79,6 @@ RETRY_SECONDS = 5.0
 VISIBILITY_MS = 250
 SETTINGS_MS = 1000
 PUMP_MS = 100
-GAME_GONE_SECONDS = 30.0  # a crashed or restarted game is back before that
 
 
 def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
@@ -109,7 +108,10 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
         for kind, *arg in found:
             if kind in ("start", "rename"):
                 names = [reader.boss_reader().name(i) if i else None for i in arg]
-                first.append(("fight_" + kind, (arg[0], fight_name(names), short_name(names))))
+                info = (arg[0], fight_name(names), short_name(names))
+                if kind == "start":
+                    info += (snap.entity, reader.boss_reader().place())
+                first.append(("fight_" + kind, info))
             else:
                 later.append(("fight_" + kind, None))
         return first, later, before or fights.in_fight(now)
@@ -206,7 +208,8 @@ def main() -> None:
     status = STATUS_WAITING
     # unanswered new character; its events wait until you answer
     pending: dict = {"name": None, "game_deaths": None, "events": []}
-    fight: dict = {"on": False, "id": None, "name": None, "short": None}  # the fight going on now
+    # the fight going on now; args = short name, the boss's number, place
+    fight: dict = {"on": False, "id": None, "name": None, "args": (), "boss": None}
     save_error: str | None = None  # history files couldn't be written
 
     def folder(name: str | None) -> str:
@@ -266,12 +269,13 @@ def main() -> None:
     def on_fight(kind: str, arg: tuple | None) -> None:
         news = kind == "fight_start"
         if kind == "fight_start":
-            fight.update(on=True, id=arg[0], name=boss_name(*arg), short=arg[2] if len(arg) > 2 else None)
+            fight.update(on=True, id=arg[0], name=boss_name(*arg), args=arg[2:])
             if fight["name"]:
                 remember(fight["name"])
-            store.state.start_fight(fight["name"], fight["short"])
+            store.state.start_fight(fight["name"], *fight["args"])
+            fight["boss"] = store.state.boss
         elif kind == "fight_rename":
-            if arg[1] and fight["name"] == store.state.boss:
+            if arg[1] and fight["boss"] and fight["boss"] == store.state.boss:
                 store.state.boss_renamed(arg[1])
         else:
             fight["on"] = False
@@ -288,7 +292,7 @@ def main() -> None:
         elif running:
             gone_since = time.monotonic()
         running = now_running
-        if (gone_since is not None and time.monotonic() - gone_since >= GAME_GONE_SECONDS
+        if (gone_since is not None and time.monotonic() - gone_since >= settings.close_time
                 and settings.close_with_game and not pending["name"]):
             root.after_idle(root.destroy)  # not right here: pump still needs the window
 
@@ -341,9 +345,9 @@ def main() -> None:
         remember(name)
         if store.state.nameless is not None and fight["id"] is not None:
             store.typed_names[str(fight["id"])] = name  # know it next time
-        store.state.set_boss(name)
-        if fight["on"]:
-            fight["name"] = name
+        store.state.set_boss(name, *(fight["args"][1:] if fight["on"] else ()))
+        if fight["on"]:  # your name for him: the short name was for the old one
+            fight.update(name=name, boss=store.state.boss, args=(None, *fight["args"][1:]))
             store.state.active.only_in_fight = True
         changed()
 
@@ -382,8 +386,8 @@ def main() -> None:
                 changed()
                 overlay.say(run_label(store.state.run))
         elif kind == "search":
-            if fight["on"] and fight["name"] and store.state.boss != fight["name"]:
-                store.state.start_fight(fight["name"], fight["short"])
+            if fight["on"] and fight["name"] and store.state.boss != fight["boss"]:
+                store.state.start_fight(fight["name"], *fight["args"])
                 changed()
             else:
                 overlay.open_search(store.custom_bosses + bosses, pick)

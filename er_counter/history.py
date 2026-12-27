@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 
-from .state import CounterState, Run
+from .state import CounterState, Run, name_of
 from .words import translate
 
 OLD_KILL = re.compile(r"^(.+?)(?: \(NG\+\d+\))?: (\d+)$")  # line in a history file before 0.3.0
@@ -36,11 +37,17 @@ def _totals(boss: int, other: int, language: str) -> list[str]:
 
 def run_text(run: Run, language: str = "english") -> str:
     lines, seen = [], {}
+    bosses = {boss for boss, _ in run.kills} | set(run.boss_counts)
+    shared = Counter(name_of(boss) for boss in bosses)
     for boss, deaths in run.kills:
-        seen[boss] = seen.get(boss, 0) + 1
-        again = f" ({seen[boss]})" if seen[boss] > 1 else ""
-        second = f" ({run.second_names[boss]})" if boss in run.second_names else ""
-        lines.append(f"{boss}{second}{again}: {deaths}")
+        label = name_of(boss)
+        if boss in run.second_names:
+            label += f" ({run.second_names[boss]})"
+        if shared[name_of(boss)] > 1 and boss in run.places:  # another boss has the same name
+            label += f" ({run.places[boss]})"
+        seen[label] = seen.get(label, 0) + 1
+        again = f" ({seen[label]})" if seen[label] > 1 else ""
+        lines.append(f"{label}{again}: {deaths}")
     return "\n".join(lines + _totals(run.boss_total, run.other, language)) + "\n"
 
 

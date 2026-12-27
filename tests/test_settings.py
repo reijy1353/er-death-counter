@@ -262,3 +262,13 @@ def test_locked_file_is_not_the_defaults(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         read_settings(path)
     assert load_settings(path) == Settings()  # still never raises
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("0", 0), ("90", 90), ("2,5", 2.5), ("-5", 0), ("abc", 30), ("", 30), ("nan", 30)])
+def test_close_time(tmp_path, text, expected):
+    from er_counter.settings import _fresh
+    path = write(tmp_path, f"[game]\nclose_time = {text}\n")
+    assert load_settings(path).close_time == expected
+    path.write_text(_fresh(load_settings(path)))
+    assert load_settings(path).close_time == expected

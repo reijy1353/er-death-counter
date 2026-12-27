@@ -1,4 +1,4 @@
-from er_counter.state import CounterState
+from er_counter.state import CounterState, Run
 
 
 def test_add_death_counts_everywhere():
@@ -230,3 +230,74 @@ def test_short_name_is_only_for_showing(tmp_path):
     assert state.shown_boss == "Margit"
     state.clear_boss()
     assert state.shown_boss is None
+
+
+LIMGRAVE, BRIDGE = (1042360800, "Limgrave"), (1044340800, "Bridge of Sacrifice")
+
+
+def fight(state, name, where, deaths=0):
+    state.start_fight(name, name, *where)
+    state.add_deaths(deaths)
+
+
+def test_same_name_in_two_places_keeps_two_counts():
+    s = CounterState()
+    fight(s, "Tree Sentinel", LIMGRAVE, 5)
+    fight(s, "Tree Sentinel", BRIDGE, 2)
+    assert (s.shown_boss, s.boss_deaths) == ("Tree Sentinel", 2)
+    s.boss_dead()
+    fight(s, "Tree Sentinel", LIMGRAVE, 1)
+    assert s.boss_deaths == 6
+    assert s.active.kills == [("Tree Sentinel#1044340800", 2)]
+
+
+def test_counts_from_before_the_numbers_go_to_the_first_one_you_fight():
+    s = CounterState(runs={0: Run(total=6, boss_counts={"Godrick": 6}, boss="Godrick")})
+    fight(s, "Godrick", (10000800, "Stormveil Castle"), 1)
+    assert s.active.boss_counts == {"Godrick#10000800": 7}
+    assert s.total == 7
+
+
+def test_f7_goes_on_with_the_last_boss_of_that_name():
+    s = CounterState()
+    fight(s, "Tree Sentinel", LIMGRAVE, 5)
+    fight(s, "Tree Sentinel", BRIDGE, 2)
+    s.set_boss("Margit")
+    s.set_boss("Tree Sentinel")
+    assert (s.boss_deaths, len(s.active.boss_counts)) == (2, 3)
+
+
+def test_a_boss_picked_before_the_fight_is_the_same_boss():
+    s = CounterState()
+    s.set_boss("Tree Sentinel")
+    s.add_deaths(3)
+    fight(s, "Tree Sentinel", BRIDGE, 1)
+    assert s.active.boss_counts == {"Tree Sentinel#1044340800": 4}
+
+
+def test_places_are_saved_and_the_first_one_stays(tmp_path):
+    from er_counter.state import Store
+    store = Store()
+    store.switch("gleb")
+    fight(store.state, "Tree Sentinel", (1044340800, None))
+    fight(store.state, "Tree Sentinel", BRIDGE)
+    fight(store.state, "Tree Sentinel", (1044340800, "Weeping Peninsula"))
+    store.save(tmp_path / "state.json")
+    run = Store.load(tmp_path / "state.json").state.active
+    assert run.places == {"Tree Sentinel#1044340800": "Bridge of Sacrifice"}
+
+
+def test_undo_keeps_the_place():
+    s = CounterState()
+    fight(s, "Tree Sentinel", BRIDGE, 2)
+    s.boss_dead()
+    assert s.undo_kill() and (s.shown_boss, s.boss_deaths) == ("Tree Sentinel", 2)
+
+
+def test_second_name_with_a_number():
+    s = CounterState()
+    fight(s, "Rennala", (14000801, "Raya Lucaria"))
+    s.boss_renamed("Rennala")
+    assert s.active.second_names == {}
+    s.boss_renamed("Full Moon Witch")
+    assert s.active.second_names == {"Rennala#14000801": "Full Moon Witch"}

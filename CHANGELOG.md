@@ -3,6 +3,12 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.9.0 - 2026-12-27
+
+- Two bosses with the same name in different places don't share deaths anymore
+- The history says where they were: `Tree Sentinel (Limgrave): 15`, `Tree Sentinel (Bridge of Sacrifice): 55`
+- `close_time` in `settings.ini`: how many seconds the counter waits before it closes after the game, 0 = right away
+
 ## 0.8.1 - 2026-12-27
 
 - Several bosses at once get their own name: `Demi-Human Chief x2`, or `Crucible Knight & others` when they're different. The history has all the names: `Crucible Knight, Misbegotten Warrior: 3`

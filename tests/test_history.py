@@ -89,3 +89,40 @@ def test_import_without_a_file(tmp_path):
     s = CounterState.from_dict({"total": 3})
     import_old_kills(s, tmp_path / "nope.txt")
     assert (s.total, s.runs[0].kills, s.old_format) == (3, [], False)
+
+
+L, B = "Tree Sentinel#1042360800", "Tree Sentinel#1044340800"
+PLACES = {L: "Limgrave", B: "Bridge of Sacrifice", "Margit#10000850": "Stormveil Castle"}
+
+
+def names(run):
+    return [line.rsplit(":", 1)[0] for line in run_text(run).split("\n\n")[0].splitlines()]
+
+
+def test_places_only_when_two_bosses_share_a_name():
+    run = Run(total=76, kills=[(L, 15), (B, 55), ("Margit#10000850", 6)], places=PLACES)
+    assert run_text(run).splitlines()[:3] == [
+        "Tree Sentinel (Limgrave): 15", "Tree Sentinel (Bridge of Sacrifice): 55", "Margit: 6"]
+    assert names(Run(kills=[(L, 1)], places=PLACES)) == ["Tree Sentinel"]
+
+
+def test_the_other_boss_may_still_be_alive():
+    assert names(Run(kills=[(L, 1)], boss_counts={B: 2}, places=PLACES)) == ["Tree Sentinel (Limgrave)"]
+
+
+def test_same_boss_twice_is_counted():
+    assert names(Run(kills=[(L, 1), (L, 2)], places=PLACES)) == ["Tree Sentinel", "Tree Sentinel (2)"]
+    assert names(Run(kills=[(L, 1), (B, 1), (L, 2)], places=PLACES)) == [
+        "Tree Sentinel (Limgrave)", "Tree Sentinel (Bridge of Sacrifice)", "Tree Sentinel (Limgrave) (2)"]
+
+
+def test_unknown_places_look_like_before():
+    assert names(Run(kills=[(L, 1), (B, 1)])) == ["Tree Sentinel", "Tree Sentinel (2)"]
+    assert names(Run(kills=[("Tree Sentinel", 1), (B, 1)], places=PLACES)) == [
+        "Tree Sentinel", "Tree Sentinel (Bridge of Sacrifice)"]
+
+
+def test_second_name_and_place():
+    a, b = "Rennala#1", "Rennala#2"
+    run = Run(kills=[(a, 1), (b, 1)], second_names={a: "Witch"}, places={a: "Academy"})
+    assert names(run) == ["Rennala (Witch) (Academy)", "Rennala"]

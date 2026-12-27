@@ -12,11 +12,13 @@ from .fights import Snapshot
 # mov r64, [rip+disp32]; test r64, r64  = how the game loads its global objects
 GLOBAL_LOAD = re.compile(rb"\x48\x8b[\x05\x0d\x15\x1d\x25\x2d\x35\x3d](.{4})\x48\x85", re.DOTALL)
 FE_MAN, MSG_REPO, FLAG_MAN = "CSFeManImp", "MsgRepositoryImp", "CSFD4VirtualMemoryFlag"
+FIELD_AREA = "FieldArea"  # only for the place: bosses work without it
+PLACE_ID = 0xE4
 CHUNK, OVERLAP = 16 * 1024 * 1024, 64
 
 GDM_FIGHT, GDM_ENTITY = 0xC0, 0xC8
 BARS_OFFSET, BAR_SIZE, BAR_COUNT = 0x5BF0, 0x20, 3
-NPC_NAMES = 18  # text category
+NPC_NAMES, PLACE_NAMES = 18, 19  # text categories
 FLAGS_PER_GROUP = 1000
 MAX_NAME_BYTES = 200
 
@@ -28,24 +30,27 @@ class BossReader:
         self._pm, self._base, self._size = pm, base, size
         self._candidates: set[int] | None = None
         self._slots: dict[str, int] = {}
-        self._names: dict[int, str | None] = {}
+        self._names: dict[tuple[int, int], str | None] = {}
 
     @property
     def ready(self) -> bool:
-        return len(self._slots) == 3
+        return all(name in self._slots for name in (FE_MAN, MSG_REPO, FLAG_MAN))
 
     def locate(self) -> bool:
         """Find the three objects by class name. They may not exist yet at the title screen: retry."""
         if self.ready:
             return True
+        self._look()
+        return self.ready
+
+    def _look(self) -> None:
         if self._candidates is None:
             self._candidates = self._scan()
         for slot in self._candidates:
             name = self._class_name(slot)
-            for wanted in (FE_MAN, MSG_REPO, FLAG_MAN):
+            for wanted in (FE_MAN, MSG_REPO, FLAG_MAN, FIELD_AREA):
                 if name == f".?AV{wanted}@CS@@":
                     self._slots.setdefault(wanted, slot)
-        return self.ready
 
     def _scan(self) -> set[int]:
         found = set()
@@ -123,19 +128,30 @@ class BossReader:
             address = self._ptr(found + 0x30)
         return self._pm.read_bytes(address, FLAGS_PER_GROUP // 8) if address else None
 
-    def name(self, text_id: int) -> str | None:
+    def place(self) -> str | None:
+        """Where you are now, like "Bridge of Sacrifice", or None if it can't be read."""
+        try:
+            if FIELD_AREA not in self._slots:
+                self._look()
+            field = self._ptr(self._slots[FIELD_AREA])
+            place = struct.unpack("<i", self._pm.read_bytes(field + PLACE_ID, 4))[0]
+        except Exception:
+            return None
+        return self.name(place, PLACE_NAMES) if place > 0 else None
+
+    def name(self, text_id: int, category: int = NPC_NAMES) -> str | None:
         """The name the game shows for this id, or None if it can't be read."""
-        if text_id not in self._names:
+        if (category, text_id) not in self._names:
             try:
-                name = self._find_name(text_id)
+                name = self._find_name(text_id, category)
             except Exception:
                 return None  # maybe only a bad moment: try again next time
-            self._names[text_id] = name
-        return self._names[text_id]
+            self._names[category, text_id] = name
+        return self._names[category, text_id]
 
-    def _find_name(self, text_id: int) -> str | None:
+    def _find_name(self, text_id: int, category: int) -> str | None:
         repo = self._ptr(self._slots[MSG_REPO])
-        texts = self._ptr(self._ptr(self._ptr(repo + 0x8)) + 8 * NPC_NAMES)
+        texts = self._ptr(self._ptr(self._ptr(repo + 0x8)) + 8 * category)
         groups = self._pm.read_uint(texts + 0xC)
         table = self._in_file(texts, self._ptr(texts + 0x18))
         data = self._pm.read_bytes(texts + 0x28, min(groups, 20_000) * 16)

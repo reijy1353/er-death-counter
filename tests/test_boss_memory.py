@@ -42,13 +42,14 @@ class FakeMemory:
 
 
 FE, REPO, FLAGS, GDM = HEAP + 0x100, HEAP + 0x7000, HEAP + 0x7100, HEAP + 0x7200
+FIELD = HEAP + 0xB000
 
 
 @pytest.fixture
 def mem():
     m = FakeMemory()
     for i, (name, obj) in enumerate([("CSFeManImp", FE), ("MsgRepositoryImp", REPO),
-                                     ("CSFD4VirtualMemoryFlag", FLAGS)]):
+                                     ("CSFD4VirtualMemoryFlag", FLAGS), ("FieldArea", FIELD)]):
         code, slot = 0x100 + i * 0x20, 0x3000 + i * 8
         m.put(BASE + code, b"\x48\x8b\x0d" + struct.pack("<i", slot - code - 7) + b"\x48\x85\xc9")
         vtable, locator, desc = 0x2008 + i * 0x100, 0x2040 + i * 0x100, 0x2060 + i * 0x100
@@ -65,6 +66,11 @@ def mem():
     m.u32(fmg + 0xC, 1), m.u64(fmg + 0x18, 0x100)
     m.put(fmg + 0x28, struct.pack("<iii", 0, 900, 901))
     m.u64(fmg + 0x100, 0x200), m.put(fmg + 0x200, "Margit".encode("utf-16-le"))
+    # places: number 6101100 -> "Bridge of Sacrifice"
+    m.u64(cats + 8 * 19, HEAP + 0xA000)
+    m.u32(HEAP + 0xA000 + 0xC, 1), m.u64(HEAP + 0xA000 + 0x18, 0x100)
+    m.put(HEAP + 0xA000 + 0x28, struct.pack("<iii", 0, 6101100, 6101100))
+    m.u64(HEAP + 0xA100, 0x200), m.put(HEAP + 0xA200, "Bridge of Sacrifice".encode("utf-16-le"))
     # flags: one tree node for group 31030
     head, node, blocks = HEAP + 0x9000, HEAP + 0x9100, HEAP + 0x9200
     m.u32(FLAGS + 0x1C, 1000, 125), m.u64(FLAGS + 0x28, blocks), m.u64(FLAGS + 0x38, head)
@@ -108,3 +114,19 @@ def test_names(reader):
     assert reader.name(900) == "Margit"
     assert reader.name(901) is None  # no text
     assert reader.name(5) is None  # not in the list
+
+
+def test_place(mem, reader):
+    assert reader.place() is None  # 0 = nowhere
+    mem.u32(FIELD + 0xE4, 6101100)
+    assert reader.place() == "Bridge of Sacrifice"
+    mem.put(FIELD + 0xE4, struct.pack("<i", -61000))
+    assert reader.place() is None
+
+
+def test_bosses_work_without_the_place(mem):
+    mem.u64(BASE + 0x3018, 0)
+    r = BossReader(mem, BASE, SIZE)
+    assert r.locate() and r.place() is None
+    mem.u64(BASE + 0x3018, FIELD), mem.u32(FIELD + 0xE4, 6101100)
+    assert r.place() == "Bridge of Sacrifice"  # showed up later

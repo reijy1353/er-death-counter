@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,6 +16,16 @@ def run_label(run: int) -> str:
     return f"NG+{run}" if run else "NG"
 
 
+def boss_id(name: str, number: int | None = None) -> str:
+    """How a boss is saved: two bosses with the same name have different numbers in the game."""
+    return f"{name}#{number}" if number else name
+
+
+def name_of(boss: str) -> str:
+    """The name without the number."""
+    return re.sub(r"#\d+$", "", boss)
+
+
 @dataclass
 class Run:
     """One playthrough (0 = first game, 1 = NG+1, ...)."""
@@ -24,6 +35,7 @@ class Run:
     boss_counts: dict[str, int] = field(default_factory=dict)  # bosses not beaten yet
     kills: list[tuple[str, int]] = field(default_factory=list)
     second_names: dict[str, str] = field(default_factory=dict)  # bosses that change name mid-fight
+    places: dict[str, str] = field(default_factory=dict)  # where each boss is
     short_names: dict[str, str] = field(default_factory=dict)  # "A, B" -> "A & others"
     only_in_fight: bool = False  # boss picked by the game: deaths outside the fight aren't his
 
@@ -38,7 +50,8 @@ class Run:
     def to_dict(self) -> dict:
         return {"boss": self.boss, "total": self.total, "boss_counts": self.boss_counts,
                 "kills": [list(k) for k in self.kills], "second_names": self.second_names,
-                "short_names": self.short_names, "only_in_fight": self.only_in_fight}
+                "places": self.places, "short_names": self.short_names,
+                "only_in_fight": self.only_in_fight}
 
     @classmethod
     def from_dict(cls, data: dict) -> "Run":
@@ -49,6 +62,7 @@ class Run:
             boss_counts={str(k): max(0, int(v)) for k, v in (data.get("boss_counts") or {}).items()},
             kills=[(str(b), max(0, int(n))) for b, n in (data.get("kills") or [])],
             second_names={str(k): str(v) for k, v in (data.get("second_names") or {}).items()},
+            places={str(k): str(v) for k, v in (data.get("places") or {}).items()},
             short_names={str(k): str(v) for k, v in (data.get("short_names") or {}).items()},
             only_in_fight=bool(data.get("only_in_fight")),
         )
@@ -82,7 +96,9 @@ class CounterState:
     @property
     def shown_boss(self) -> str | None:
         """The boss's name for the overlay. History files have the full one."""
-        return self.active.short_names.get(self.boss, self.boss)
+        if self.boss is None:
+            return None
+        return self.active.short_names.get(self.boss) or name_of(self.boss)
 
     @property
     def boss_deaths(self) -> int:
@@ -104,8 +120,29 @@ class CounterState:
         run.total = max(run.total + n, run.boss_total, 0)  # total always covers the boss deaths
         self.session = max(0, self.session + run.total - before)
 
-    def set_boss(self, name: str) -> None:
+    def _last_named(self, name: str) -> str:
+        """Picked by name only: go on with the last unbeaten boss that has it."""
+        if name in self.active.boss_counts:
+            return name
+        same = [b for b in (*self.active.boss_counts, self.boss) if b and name_of(b) == name]
+        return self.boss if self.boss in same else same[-1] if same else name
+
+    def _with_number(self, name: str, number: int, place: str | None) -> str:
+        """This exact boss. Deaths saved with only his name (by hand, or before 0.9.0) become his."""
+        run, boss = self.active, boss_id(name, number)
+        if name in run.boss_counts:
+            run.boss_counts[boss] = run.boss_counts.get(boss, 0) + run.boss_counts.pop(name)
+            if name in run.second_names:
+                run.second_names.setdefault(boss, run.second_names[name])
+            if run.boss == name:
+                run.boss = boss
+        if place:
+            run.places.setdefault(boss, place)
+        return boss
+
+    def set_boss(self, name: str, number: int | None = None, place: str | None = None) -> None:
         """Switch boss; the old boss keeps its count, the new one resumes its own."""
+        name = self._with_number(name, number, place) if number else self._last_named(name)
         if name == self.boss:
             return
         run = self.active
@@ -115,7 +152,8 @@ class CounterState:
         self.nameless = None
         self.can_undo = False
 
-    def start_fight(self, name: str | None, short: str | None = None) -> None:
+    def start_fight(self, name: str | None, short: str | None = None, number: int | None = None,
+                    place: str | None = None) -> None:
         """The game says a boss fight started; None = the name can't be read."""
         if name is None:
             self.clear_boss()
@@ -123,13 +161,13 @@ class CounterState:
             self.nameless = self.nameless or 0
         else:
             self.nameless = None  # a different boss: those deaths stay "other"
-            self.set_boss(name)
+            self.set_boss(name, number, place)
             self.active.only_in_fight = True
             if short and short != name:
-                self.active.short_names[name] = short
+                self.active.short_names[self.boss] = short
 
     def boss_renamed(self, name: str) -> None:
-        if self.boss not in (None, name):
+        if self.boss is not None and name_of(self.boss) != name:
             self.active.second_names.setdefault(self.boss, name)
 
     def clear_boss(self) -> None:

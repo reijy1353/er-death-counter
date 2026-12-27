@@ -21,6 +21,9 @@ def start_event(monkeypatch, *bars):
         def name(self, i):
             return NAMES.get(i)
 
+        def place(self):
+            return "Coastal Cave"
+
     class Reader:
         unsupported = False
         try_attach = lambda self: True
@@ -39,8 +42,10 @@ def start_event(monkeypatch, *bars):
 
 
 def test_names_from_the_health_bars(monkeypatch):
-    assert start_event(monkeypatch, 1) == [(1, "Demi-Human Chief", "Demi-Human Chief")]
-    assert start_event(monkeypatch, 1, 2) == [(1, "Demi-Human Chief x2", "Demi-Human Chief x2")]
+    assert start_event(monkeypatch, 1) == [
+        (1, "Demi-Human Chief", "Demi-Human Chief", 31150801, "Coastal Cave")]
+    assert start_event(monkeypatch, 1, 2) == [
+        (1, "Demi-Human Chief x2", "Demi-Human Chief x2", 31150801, "Coastal Cave")]
     assert start_event(monkeypatch, 3, 1) == [
-        (3, "Crucible Knight, Demi-Human Chief", "Crucible Knight & others")]
-    assert start_event(monkeypatch, 9) == [(9, None, None)]
+        (3, "Crucible Knight, Demi-Human Chief", "Crucible Knight & others", 31150801, "Coastal Cave")]
+    assert start_event(monkeypatch, 9) == [(9, None, None, 31150801, "Coastal Cave")]

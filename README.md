@@ -69,7 +69,8 @@ You can also edit `settings.ini` by hand. It's created on first launch (defaults
 | `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
 | `auto_boss` | `yes` = bosses are picked and saved by themselves, `no` = only with F7 and F8 |
 | `keep` | How many backups to keep, 0 = no backups |
-| `close_with_game` | `yes` = the counter closes by itself about 30 seconds after the game does, `no` = it stays open |
+| `close_with_game` | `yes` = the counter closes by itself after the game does, `no` = it stays open |
+| `close_time` | How many seconds it waits before closing, 30 if you don't change it. 0 = right away (it can take up to 5 seconds to notice that the game is gone) |
 | `launcher` | The file `play.bat` starts the game with. Empty = it asks |
 
 ## Elden Rong
@@ -107,6 +108,7 @@ Each character has a folder in `history`:
 
 - "Boss deaths" includes bosses you haven't beaten yet.
 - The same boss beaten twice in one playthrough shows up as `Boss name (2)`.
+- Two different bosses with the same name each have their own count, and the history says where they were: `Tree Sentinel (Bridge of Sacrifice): 55`.
 - The files are written from `state.json`, so changes you make in them get overwritten.
 - The playthrough follows the game's NG+ number. This isn't tested in a real NG+ yet.
 

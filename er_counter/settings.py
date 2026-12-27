@@ -54,6 +54,8 @@ keep = 10
 [game]
 ; yes = the counter closes by itself a bit after the game does, no = it stays open
 close_with_game = yes
+; how many seconds it waits before that, 0 = close right away
+close_time = 30
 ; """ + LAUNCHER_NOTE + """
 launcher =
 """
@@ -73,6 +75,7 @@ class Settings:
     corner: str = "top_right"
     language: str = "english"
     close_with_game: bool = True
+    close_time: float = 30.0  # seconds: a crashed or restarted game is back before that
     launcher: str = ""  # what play.bat starts
 
 
@@ -105,6 +108,13 @@ def _color(text: str) -> str:
     return text
 
 
+def _seconds(text: str) -> float:
+    value = float(text.replace(",", "."))
+    if math.isnan(value):
+        raise ValueError(text)
+    return max(0.0, value)
+
+
 def _yes_no(text: str) -> bool:
     return configparser.ConfigParser.BOOLEAN_STATES[text.lower()]
 
@@ -124,6 +134,7 @@ _VALUES = (
     ("overlay", "auto_boss", "auto_boss", _yes_no),  # files from 0.3.0 only have [overlay]
     ("backups", "keep", "backups", lambda text: max(0, int(text))),
     ("game", "close_with_game", "close_with_game", _yes_no),
+    ("game", "close_time", "close_time", _seconds),
 )
 # What the settings window can change
 _SAVED = ("theme", "color", "corner", "language", "opacity", "quiet_look", "quiet_mode", "quiet_opacity")
@@ -247,7 +258,8 @@ def _fresh(old: Settings) -> str:
     text = DEFAULT_TEXT
     for key, value in (("only_over_game", "yes" if old.only_over_game else "no"),
                        ("auto_boss", "yes" if old.auto_boss else "no"), ("keep", old.backups),
-                       ("close_with_game", "yes" if old.close_with_game else "no")):
+                       ("close_with_game", "yes" if old.close_with_game else "no"),
+                       ("close_time", f"{old.close_time:g}")):
         text = re.sub(rf"^{key} = .*$", f"{key} = {value}", text, flags=re.MULTILINE)
     return _edit_launcher(text.replace("\n", os.linesep), old.launcher)
 
