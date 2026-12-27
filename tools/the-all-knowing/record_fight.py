@@ -63,6 +63,8 @@ class Game:
     def flag_block(self, group: int) -> bytes | None:
         """The bits of flags group*1000 .. group*1000+999 (same tree walk the game does)."""
         man = self.ptr(self.base + FLAG_MAN)
+        if not man:
+            return None  # the game is still starting
         size, start = self.pm.read_uint(man + 0x20), self.ptr(man + 0x28)
         head = found = self.ptr(man + 0x38)
         node = self.ptr(head + 8)
@@ -174,9 +176,7 @@ class HealthWatch:
 
 def record(game: Game, log) -> None:
     health = HealthWatch(lambda: health_reader(game.reader), ROOT / "recordings" / "health.txt", log)
-    log("start", game.snapshot())
-    log("flag check", {n: game.flag(f) for f, n in KNOWN_FLAGS.items()})
-    last, last_error, blocks, next_alive = None, None, {}, 0.0
+    last, last_error, blocks, next_alive, checked = None, None, {}, 0.0, False
     while True:
         now = time.monotonic()
         if now >= next_alive:
@@ -186,6 +186,9 @@ def record(game: Game, log) -> None:
                 return
         try:
             snap = game.snapshot()
+            if snap.get("character") and not checked:  # before that there are no flags to check
+                log("flag check", {n: game.flag(f) for f, n in KNOWN_FLAGS.items()})
+                checked = True
             health.tick(snap.get("bars", []), now)
             if without_noise(snap) != last:
                 last = without_noise(snap)
