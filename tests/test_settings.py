@@ -235,3 +235,30 @@ def test_saving_the_launcher_over_a_broken_file(tmp_path):
     assert save_launcher(path, ODD) is True
     assert load_settings(path) == Settings(launcher=ODD)
     assert (tmp_path / "settings.ini.bak").read_text() == "no section here"
+
+
+def test_close_with_game(tmp_path):
+    assert load_settings(tmp_path / "new.ini").close_with_game
+    path = write(tmp_path, "[game]\nclose_with_game = no\nlauncher = C:\\a.exe\n")
+    assert not load_settings(path).close_with_game
+    save_settings(path, Settings(theme="quiet"))
+    save_launcher(path, "C:\\b.exe")
+    assert not load_settings(path).close_with_game
+
+
+def test_close_with_game_survives_a_broken_file(tmp_path):
+    path = write(tmp_path, "[game]\nclose_with_game = no\n")
+    from er_counter.settings import _fresh
+    assert "close_with_game = no" in _fresh(load_settings(path))
+
+
+def test_locked_file_is_not_the_defaults(tmp_path, monkeypatch):
+    from er_counter.settings import read_settings
+    path = write(tmp_path, "[overlay]\ntheme = quiet\n")
+
+    def locked(*a, **k):
+        raise PermissionError("in use")
+    monkeypatch.setattr(Path, "read_text", locked)
+    with pytest.raises(OSError):
+        read_settings(path)
+    assert load_settings(path) == Settings()  # still never raises

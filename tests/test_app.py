@@ -361,3 +361,68 @@ def test_messages_go_on_after_an_error(play, calls):
     play(GLEB + [("deaths", "x"), ("fight_start", (77, None)), ("fight_end", None),
                  ("fight_start", (1, "Margit")), ("fight_won", None)])
     assert said(calls)[1:] == [NO_NAME, "Saved! F8 again = undo"]
+
+
+def test_different_bosses_all_names_in_history(play, tmp_path):
+    play(GLEB + [("fight_start", (3, "Knight, Warrior", "Knight & others")), boss_is("Knight & others"),
+                 ("deaths", 2), ("fight_won", None)])
+    assert "Knight, Warrior: 2" in text(tmp_path / "history" / "gleb" / "game.txt")
+
+
+def test_locked_settings_file_keeps_the_look_and_is_read_later(play, calls, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "SETTINGS_MS", 5)
+    real, locked = app.read_settings, [False]
+
+    def read(path):
+        if locked[0]:
+            raise PermissionError("in use")
+        return real(path)
+    monkeypatch.setattr(app, "read_settings", read)
+
+    def save(box):
+        locked[0] = True
+        (tmp_path / "settings.ini").write_text("[overlay]\ntheme = quiet\n")
+
+    def unlock(box):
+        assert calls == [("apply", Settings())]
+        locked[0] = False
+    play([save, lambda b: None, unlock, lambda b: None])
+    assert calls == [("apply", Settings()), ("apply", Settings(theme="quiet"))]
+
+
+@pytest.fixture
+def closed(play, tmp_path, monkeypatch):
+    """closed(steps): did the counter close by itself before the last step?"""
+    monkeypatch.setattr(app, "GAME_GONE_SECONDS", 0.03)
+
+    def run(steps, ini=""):
+        (tmp_path / "settings.ini").write_text(ini)
+        reached = []
+        play(steps + [lambda b: None, lambda b: reached.append(1)])
+        return not reached
+    return run
+
+
+ON, OFF = ("game_running", True), ("game_running", False)
+
+
+def test_closes_a_while_after_the_game(closed, tmp_path):
+    assert closed(GLEB + [("deaths", 1), ON, OFF, OFF, OFF])
+    assert '"total": 1' in text(tmp_path / "state.json")
+
+
+def test_stays_open_before_the_game_starts(closed):
+    assert not closed([OFF, OFF, OFF])
+
+
+def test_stays_open_when_the_game_is_restarted(closed, monkeypatch):
+    monkeypatch.setattr(app, "GAME_GONE_SECONDS", 0.5)
+    assert not closed([ON, OFF, ON, OFF, OFF])
+
+
+def test_close_with_game_can_be_turned_off(closed):
+    assert not closed([ON, OFF, OFF, OFF], "[game]\nclose_with_game = no\n")
+
+
+def test_stays_open_while_it_asks_about_a_character(closed):
+    assert not closed(GLEB + [ON, ("reading", ("bagdan", 9)), OFF, OFF, OFF])

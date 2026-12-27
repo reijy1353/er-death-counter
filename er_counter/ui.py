@@ -104,6 +104,7 @@ class Overlay:
         """Change the look, also while running."""
         if settings.corner != self.settings.corner:
             self._dragged = False  # a new corner wins over where you dragged it
+        missed = self._message if settings.theme != self.settings.theme else None
         self.settings = settings
         self._clear_note()
         quiet = settings.theme == "quiet"
@@ -119,6 +120,8 @@ class Overlay:
         self.root.attributes("-transparentcolor", BG if quiet else "")
         self._rest()
         self._draw()
+        if missed:
+            self.say(missed)  # the box had it in its status line
 
     def render(self, state: CounterState, status: str, message: str | None = None) -> None:
         """message: worth knowing even without a status line, so the quiet theme shows it a moment."""

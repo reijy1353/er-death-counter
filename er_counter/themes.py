@@ -45,7 +45,7 @@ class BoxView(tk.Frame):
         if state.boss is None and state.nameless is not None:
             self.boss_label.config(text=NO_NAME, fg=RED)
         else:
-            self.boss_label.config(text=state.boss or translate("No boss selected", language), fg=color)
+            self.boss_label.config(text=state.shown_boss or translate("No boss selected", language), fg=color)
         counts = {"Boss": state.boss_deaths, "Session": state.session, "Total": state.total}
         self.count_label.config(
             text="  ·  ".join(f"{translate(name, language)} {n}" for name, n in counts.items()))
@@ -77,7 +77,7 @@ class QuietView(tk.Frame):
 
     def draw(self, state: CounterState, look: str, note: str, color: str,
              side: str = "right", language: str = "english") -> None:
-        top, bottom = quiet_lines(look, state.boss, state.boss_deaths, state.total, language)
+        top, bottom = quiet_lines(look, state.shown_boss, state.boss_deaths, state.total, language)
         self.top.config(text=top, fg=color)
         self.bottom.config(text=bottom, fg=TEXT if look == "two_lines" else color,
                            font=(self.font, self.SIZES[look], "bold"))

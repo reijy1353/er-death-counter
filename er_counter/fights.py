@@ -40,7 +40,7 @@ class FightWatcher:
         return self._phase in ("fight", "gone") or now - self._ended <= DEATH_GRACE
 
     def feed(self, snap: Snapshot | None, now: float) -> list[tuple]:
-        """Events: ("start", id or None), ("rename", id), ("won",), ("end",)."""
+        """Events: ("start", id of every bar, or None), ("rename", id), ("won",), ("end",)."""
         if snap is None or not snap.fight:
             was_fighting = self._phase in ("fight", "gone")
             self._phase, self.group, self._flags = "none", None, (None, None)
@@ -64,7 +64,7 @@ class FightWatcher:
         if snap.bars:
             first = snap.bars[0]
             if not self._announced or self._nameless:
-                events.append(("start", first))
+                events.append(("start", *snap.bars))
                 self._announced, self._nameless = True, False
             elif first not in self._seen:  # already seen = the other boss of a duo is left
                 events.append(("rename", first))

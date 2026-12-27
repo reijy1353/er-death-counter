@@ -3,6 +3,13 @@
 New feature = middle number goes up (0.2.0). Bug fix = last number goes up (0.2.1).
 Everything before 1.0.0 is early access.
 
+## 0.8.1 - 2026-12-27
+
+- Several bosses at once get their own name: `Demi-Human Chief x2`, or `Crucible Knight & others` when they're different. The history has all the names: `Crucible Knight, Misbegotten Warrior: 3`
+- The counter closes by itself about 30 seconds after the game. `close_with_game = no` in `settings.ini` keeps it open
+- Fixed: the look could go back to the default when `settings.ini` was in use for a moment
+- Fixed: a message on the box got lost when you switched to the quiet theme
+
 ## 0.8.0 - 2026-12-25
 
 - Choose which corner the counter sits in: "Corner" in `settings.bat`, or `corner` in `settings.ini`

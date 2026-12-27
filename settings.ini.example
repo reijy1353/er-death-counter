@@ -30,5 +30,7 @@ auto_boss = yes
 keep = 10
 
 [game]
+; yes = the counter closes by itself a bit after the game does, no = it stays open
+close_with_game = yes
 ; the file you start the game or mod with, for play.bat (it asks if this is empty)
 launcher =

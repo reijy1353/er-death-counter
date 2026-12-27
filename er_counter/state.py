@@ -24,6 +24,7 @@ class Run:
     boss_counts: dict[str, int] = field(default_factory=dict)  # bosses not beaten yet
     kills: list[tuple[str, int]] = field(default_factory=list)
     second_names: dict[str, str] = field(default_factory=dict)  # bosses that change name mid-fight
+    short_names: dict[str, str] = field(default_factory=dict)  # "A, B" -> "A & others"
     only_in_fight: bool = False  # boss picked by the game: deaths outside the fight aren't his
 
     @property
@@ -37,7 +38,7 @@ class Run:
     def to_dict(self) -> dict:
         return {"boss": self.boss, "total": self.total, "boss_counts": self.boss_counts,
                 "kills": [list(k) for k in self.kills], "second_names": self.second_names,
-                "only_in_fight": self.only_in_fight}
+                "short_names": self.short_names, "only_in_fight": self.only_in_fight}
 
     @classmethod
     def from_dict(cls, data: dict) -> "Run":
@@ -48,6 +49,7 @@ class Run:
             boss_counts={str(k): max(0, int(v)) for k, v in (data.get("boss_counts") or {}).items()},
             kills=[(str(b), max(0, int(n))) for b, n in (data.get("kills") or [])],
             second_names={str(k): str(v) for k, v in (data.get("second_names") or {}).items()},
+            short_names={str(k): str(v) for k, v in (data.get("short_names") or {}).items()},
             only_in_fight=bool(data.get("only_in_fight")),
         )
         run.total = max(run.total, run.boss_total)
@@ -76,6 +78,11 @@ class CounterState:
     @property
     def boss(self) -> str | None:
         return self.active.boss
+
+    @property
+    def shown_boss(self) -> str | None:
+        """The boss's name for the overlay. History files have the full one."""
+        return self.active.short_names.get(self.boss, self.boss)
 
     @property
     def boss_deaths(self) -> int:
@@ -108,7 +115,7 @@ class CounterState:
         self.nameless = None
         self.can_undo = False
 
-    def start_fight(self, name: str | None) -> None:
+    def start_fight(self, name: str | None, short: str | None = None) -> None:
         """The game says a boss fight started; None = the name can't be read."""
         if name is None:
             self.clear_boss()
@@ -118,6 +125,8 @@ class CounterState:
             self.nameless = None  # a different boss: those deaths stay "other"
             self.set_boss(name)
             self.active.only_in_fight = True
+            if short and short != name:
+                self.active.short_names[name] = short
 
     def boss_renamed(self, name: str) -> None:
         if self.boss not in (None, name):

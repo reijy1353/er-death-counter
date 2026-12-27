@@ -213,3 +213,20 @@ def test_f6_goes_one_past_the_last_kill_and_wraps():
         s.next_run()
         seen.append(s.run)
     assert seen == [1, 0, 1]
+
+
+def test_short_name_is_only_for_showing(tmp_path):
+    from er_counter.state import Store
+    store = Store()
+    store.switch("gleb")
+    store.state.start_fight("Knight, Warrior", "Knight & others")
+    store.state.add_deaths(2)
+    store.save(tmp_path / "state.json")
+    state = Store.load(tmp_path / "state.json").state
+    assert (state.boss, state.shown_boss, state.boss_deaths) == ("Knight, Warrior", "Knight & others", 2)
+    state.start_fight("Knight, Other", "Knight & others")  # another fight with a Knight in it
+    assert (state.shown_boss, state.boss_deaths) == ("Knight & others", 0)
+    state.start_fight("Margit", "Margit")
+    assert state.shown_boss == "Margit"
+    state.clear_boss()
+    assert state.shown_boss is None

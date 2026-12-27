@@ -231,3 +231,25 @@ def test_dragged_text_stays_on_screen_as_a_box(make, root):
     ov.apply(Settings())
     root.update()
     assert root.winfo_x() + root.winfo_width() == screen - 30
+
+
+def test_message_survives_switching_from_box_to_quiet(make, root):
+    overlay = make(theme="box")
+    state = CounterState()
+    overlay.render(state, "status", "Backup failed")
+    overlay.apply(Settings(theme="quiet"))
+    root.update()
+    assert "Backup failed" in texts(overlay.quiet)
+    wait(root, 300)
+    overlay.apply(Settings(theme="quiet", color="red"))  # already shown: not again
+    assert "Backup failed" not in texts(overlay.quiet)
+
+
+def test_overlay_shows_the_short_name(make):
+    state = CounterState()
+    state.start_fight("Knight, Warrior", "Knight & others")
+    for theme in ("box", "quiet"):
+        overlay = make(theme=theme)
+        overlay.render(state, "status")
+        label = overlay.boss_label if theme == "box" else overlay.quiet.top
+        assert label.cget("text") == "Knight & others"

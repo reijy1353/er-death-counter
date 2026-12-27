@@ -52,6 +52,8 @@ auto_boss = yes
 keep = 10
 
 [game]
+; yes = the counter closes by itself a bit after the game does, no = it stays open
+close_with_game = yes
 ; """ + LAUNCHER_NOTE + """
 launcher =
 """
@@ -70,6 +72,7 @@ class Settings:
     color: str = "gold"
     corner: str = "top_right"
     language: str = "english"
+    close_with_game: bool = True
     launcher: str = ""  # what play.bat starts
 
 
@@ -120,6 +123,7 @@ _VALUES = (
     ("bosses", "auto_boss", "auto_boss", _yes_no),
     ("overlay", "auto_boss", "auto_boss", _yes_no),  # files from 0.3.0 only have [overlay]
     ("backups", "keep", "backups", lambda text: max(0, int(text))),
+    ("game", "close_with_game", "close_with_game", _yes_no),
 )
 # What the settings window can change
 _SAVED = ("theme", "color", "corner", "language", "opacity", "quiet_look", "quiet_mode", "quiet_opacity")
@@ -153,14 +157,23 @@ def _parse(text: str) -> Settings:
     return settings
 
 
-def load_settings(path: Path) -> Settings:
-    """Read the settings; create the file if it's missing. Never raises, never edits your file."""
+def read_settings(path: Path) -> Settings:
+    """Read the settings; create the file if it's missing. Never edits your file.
+    Raises OSError if the file can't be opened right now, for example while another app saves it."""
     path = Path(path)
+    if not path.exists():
+        path.write_text(DEFAULT_TEXT, encoding="utf-8")
     try:
-        if not path.exists():
-            path.write_text(DEFAULT_TEXT, encoding="utf-8")
         return _parse(path.read_text(encoding="utf-8-sig"))  # -sig: Notepad can add a BOM
-    except (OSError, ValueError, configparser.Error):
+    except (ValueError, configparser.Error):
+        return Settings()
+
+
+def load_settings(path: Path) -> Settings:
+    """read_settings, but the defaults if the file can't be opened. Never raises."""
+    try:
+        return read_settings(path)
+    except OSError:
         return Settings()
 
 
@@ -233,7 +246,8 @@ def _fresh(old: Settings) -> str:
     """A new file with everything from old except the look."""
     text = DEFAULT_TEXT
     for key, value in (("only_over_game", "yes" if old.only_over_game else "no"),
-                       ("auto_boss", "yes" if old.auto_boss else "no"), ("keep", old.backups)):
+                       ("auto_boss", "yes" if old.auto_boss else "no"), ("keep", old.backups),
+                       ("close_with_game", "yes" if old.close_with_game else "no")):
         text = re.sub(rf"^{key} = .*$", f"{key} = {value}", text, flags=re.MULTILINE)
     return _edit_launcher(text.replace("\n", os.linesep), old.launcher)
 

@@ -12,13 +12,13 @@ from pathlib import Path
 import keyboard
 
 from .backup import make_backup
-from .bosses import load_bosses
+from .bosses import fight_name, load_bosses, short_name
 from .fights import FightWatcher
 from .history import (folder_name, import_old_kills, move_history, old_history_path,
                       write_history)
 from .memory import DeathReader, DeathWatcher, NgWatcher, eac_running, game_running
 from .play import update_shortcuts
-from .settings import load_settings
+from .settings import Settings, read_settings
 from .state import Store, run_label
 from .themes import NO_NAME
 from .ui import Overlay
@@ -79,6 +79,7 @@ RETRY_SECONDS = 5.0
 VISIBILITY_MS = 250
 SETTINGS_MS = 1000
 PUMP_MS = 100
+GAME_GONE_SECONDS = 30.0  # a crashed or restarted game is back before that
 
 
 def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
@@ -107,8 +108,8 @@ def poll_game(events: "queue.Queue[tuple[str, object]]", stop: threading.Event,
         first, later = [], []
         for kind, *arg in found:
             if kind in ("start", "rename"):
-                name = reader.boss_reader().name(arg[0]) if arg[0] else None
-                first.append(("fight_" + kind, (arg[0], name)))
+                names = [reader.boss_reader().name(i) if i else None for i in arg]
+                first.append(("fight_" + kind, (arg[0], fight_name(names), short_name(names))))
             else:
                 later.append(("fight_" + kind, None))
         return first, later, before or fights.in_fight(now)
@@ -185,8 +186,11 @@ def main() -> None:
     if mutex is None:
         return  # already running: a second copy would double-count every death
     update_shortcuts()
-    settings = load_settings(SETTINGS_FILE)
-    settings_time = changed_at(SETTINGS_FILE)
+    try:
+        settings = read_settings(SETTINGS_FILE)
+        settings_time = changed_at(SETTINGS_FILE)
+    except OSError:  # locked: watch_settings tries again
+        settings, settings_time = Settings(), None
     # Before loading: a broken state.json would be replaced by an empty one.
     backup_error = run_safely(make_backup, [STATE_FILE, HISTORY_DIR], BACKUP_DIR, settings.backups,
                               datetime.now())
@@ -198,10 +202,11 @@ def main() -> None:
     root = tk.Tk()
     overlay = Overlay(root, settings)
     running = False  # is eldenring.exe open?
+    gone_since: float | None = None  # when it closed
     status = STATUS_WAITING
     # unanswered new character; its events wait until you answer
     pending: dict = {"name": None, "game_deaths": None, "events": []}
-    fight: dict = {"on": False, "id": None, "name": None}  # the fight going on now
+    fight: dict = {"on": False, "id": None, "name": None, "short": None}  # the fight going on now
     save_error: str | None = None  # history files couldn't be written
 
     def folder(name: str | None) -> str:
@@ -251,7 +256,7 @@ def main() -> None:
         if n > 0:
             overlay.glow()
 
-    def boss_name(name_id: int | None, name: str | None) -> str | None:
+    def boss_name(name_id: int | None, name: str | None, *_: object) -> str | None:
         return name or store.typed_names.get(str(name_id))
 
     def remember(name: str) -> None:
@@ -261,10 +266,10 @@ def main() -> None:
     def on_fight(kind: str, arg: tuple | None) -> None:
         news = kind == "fight_start"
         if kind == "fight_start":
-            fight.update(on=True, id=arg[0], name=boss_name(*arg))
+            fight.update(on=True, id=arg[0], name=boss_name(*arg), short=arg[2] if len(arg) > 2 else None)
             if fight["name"]:
                 remember(fight["name"])
-            store.state.start_fight(fight["name"])
+            store.state.start_fight(fight["name"], fight["short"])
         elif kind == "fight_rename":
             if arg[1] and fight["name"] == store.state.boss:
                 store.state.boss_renamed(arg[1])
@@ -275,6 +280,17 @@ def main() -> None:
         changed()
         if news:
             overlay.glow()
+
+    def on_game_running(now_running: bool) -> None:
+        nonlocal running, gone_since
+        if now_running:
+            gone_since = None
+        elif running:
+            gone_since = time.monotonic()
+        running = now_running
+        if (gone_since is not None and time.monotonic() - gone_since >= GAME_GONE_SECONDS
+                and settings.close_with_game and not pending["name"]):
+            root.after_idle(root.destroy)  # not right here: pump still needs the window
 
     def switch(name: str) -> None:
         had_no_character = store.current is None and name not in store.characters
@@ -332,7 +348,7 @@ def main() -> None:
         changed()
 
     def handle(kind: str, arg: object) -> None:
-        nonlocal status, running
+        nonlocal status
         if pending["name"] and kind in WAIT_FOR_CHARACTER:
             pending["events"].append((kind, arg))
         elif kind == "deaths":
@@ -347,7 +363,7 @@ def main() -> None:
             status = str(arg)
             render()
         elif kind == "game_running":
-            running = bool(arg)
+            on_game_running(bool(arg))
         elif kind == "plus":
             add(1)
         elif kind == "minus":
@@ -367,7 +383,7 @@ def main() -> None:
                 overlay.say(run_label(store.state.run))
         elif kind == "search":
             if fight["on"] and fight["name"] and store.state.boss != fight["name"]:
-                store.state.start_fight(fight["name"])
+                store.state.start_fight(fight["name"], fight["short"])
                 changed()
             else:
                 overlay.open_search(store.custom_bosses + bosses, pick)
@@ -403,8 +419,11 @@ def main() -> None:
         now = changed_at(SETTINGS_FILE)
         if now is None or now == settings_time:
             return
+        try:
+            new = read_settings(SETTINGS_FILE)
+        except OSError:
+            return  # locked for a moment: keep the look, try again next time
         settings_time = now
-        new = load_settings(SETTINGS_FILE)
         if new != settings:
             new_language = new.language != settings.language
             settings = new

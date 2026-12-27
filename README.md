@@ -35,7 +35,7 @@ You don't have to press anything:
 - You win: the kill is saved. F8 = undo.
 - Co-op: if your friend wins while you're down, that try was a win, so your death goes to "Other deaths".
 
-If a kill isn't saved, press F8. Two-phase bosses work too. Beating several bosses at once isn't tested yet.
+If a kill isn't saved, press F8. Two-phase bosses work too. Several bosses at once are one fight, named like `Demi-Human Chief x2`. When they're different, the counter shows `Crucible Knight & others` and the history has all the names on the health bars (3 at most).
 
 ## Hotkeys
 
@@ -69,6 +69,7 @@ You can also edit `settings.ini` by hand. It's created on first launch (defaults
 | `only_over_game` | `yes` = the box only shows while you're in Elden Ring, `no` = always on top |
 | `auto_boss` | `yes` = bosses are picked and saved by themselves, `no` = only with F7 and F8 |
 | `keep` | How many backups to keep, 0 = no backups |
+| `close_with_game` | `yes` = the counter closes by itself about 30 seconds after the game does, `no` = it stays open |
 | `launcher` | The file `play.bat` starts the game with. Empty = it asks |
 
 ## Elden Rong

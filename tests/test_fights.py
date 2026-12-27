@@ -59,7 +59,12 @@ def test_name_change_is_one_fight():
 
 
 def test_one_of_two_bosses_dying_is_not_a_name_change():
-    assert run([(0, there(1, 2)), (30, there(2))]) == [("start", 1)]
+    assert run([(0, there(1, 2)), (30, there(2))]) == [("start", 1, 2)]
+
+
+def test_beating_two_bosses_is_one_win():
+    assert run([(0, there(1, 2)), (30, there(2)), (60, gone(ON)), (61, gone(ON))]) == [
+        ("start", 1, 2), ("won",)]
 
 
 def test_no_health_bar_then_it_shows_up():
